@@ -3071,8 +3071,27 @@ static void httpTlsscReplayStatus() {
   server.send(200, "application/json", tlsNrStatusJson());
 }
 
+// Keep both pages in flash. Send only the selected language to each client.
+static bool useEnglishUi() {
+  const String requested = server.arg("ui");
+  if (requested == "en" || requested == "zh") return requested == "en";
+  if (requested != "auto") {
+    String cookies = server.header("Cookie");
+    cookies.replace(" ", "");
+    cookies = ";" + cookies + ";";
+    if (cookies.indexOf(";t2can_ui=en;") >= 0) return true;
+    if (cookies.indexOf(";t2can_ui=zh;") >= 0) return false;
+  }
+  String languages = server.header("Accept-Language");
+  languages.trim();
+  languages.toLowerCase();
+  return !(languages == "zh" || languages.startsWith("zh-") ||
+           languages.startsWith("zh,") || languages.startsWith("zh;"));
+}
+
 static void httpBmsPage() {
-  server.send_P(200, "text/html; charset=utf-8", BMS_PAGE_HTML);
+  server.sendHeader("Cache-Control", "no-store");
+  server.send_P(200, "text/html; charset=utf-8", useEnglishUi() ? BMS_PAGE_EN_HTML : BMS_PAGE_HTML);
 }
 
 static void httpBmsStatus() {
@@ -3490,7 +3509,11 @@ static void httpRebootT2Can() {
 static void httpRoot() {
   server.sendHeader("Content-Encoding", "gzip");
   server.sendHeader("Cache-Control", "no-store");
-  server.send_P(200, "text/html", (const char*)INDEX_HTML_GZ, INDEX_HTML_GZ_LEN);
+  if (useEnglishUi()) {
+    server.send_P(200, "text/html", (const char*)INDEX_HTML_EN_GZ, INDEX_HTML_EN_GZ_LEN);
+  } else {
+    server.send_P(200, "text/html", (const char*)INDEX_HTML_GZ, INDEX_HTML_GZ_LEN);
+  }
 }
 static void httpAppleTouchIcon() {
   server.sendHeader("Cache-Control", "no-cache");
@@ -5962,6 +5985,8 @@ static void webTask(void *arg) {
   T2CAN_SERIAL_PRINTF("AP: SSID=%s IP=%s\n", wifiApActiveSsid.c_str(), ip.toString().c_str());
 #endif
 
+  const char *uiHeaders[] = {"Cookie", "Accept-Language"};
+  server.collectHeaders(uiHeaders, 2);
   server.on("/", HTTP_GET, httpRoot);
   server.on("/apple-touch-icon.png", HTTP_GET, httpAppleTouchIcon);
   server.on("/fonts/geist-lab.woff2", HTTP_GET, httpLabGeistFont);

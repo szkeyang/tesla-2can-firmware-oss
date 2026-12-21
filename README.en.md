@@ -7,6 +7,12 @@ Open-source custom firmware (GPL-3.0) for **LilyGO T-2CAN / Tesla-2CAN V2 (ESP32
 >
 > 🔐 **Default Password**: The default Wi-Fi password and BLE authentication passphrase is `12345678`. **Change the Wi-Fi password immediately after first setup** (BLE auth automatically syncs with it).
 
+## English and Chinese UI · v1.1.0-rc.1
+
+The release candidate in this branch includes both languages offline. A Chinese browser preference selects Simplified Chinese. Other languages default to English. Switch on the first vehicle setup screen or go to **Settings → Language** and choose System, 中文 or English. Save edits before switching as the page reloads. A browser cookie remembers the selection for both the dashboard and battery health page.
+
+Download the [Bluefy BLE console](web/T2CAN-BLE-Bluefy.html) separately. It remembers its own language preference. See the [candidate notes](docs/v1.1.0-rc.1.md) for installation and verification details. The v1.0.0 downloads below still have the original Chinese dashboard.
+
 ## Firmware downloads
 
 [Release v1.0.0](https://github.com/szkeyang/tesla-2can-firmware-oss/releases/tag/v1.0.0) targets **LilyGO T-2CAN (standard) / Tesla-2CAN V2** with an ESP32-S3, 16 MB flash and MCP2515. T-2CAN-FD (MCP2518) and 3CAN boards are incompatible. The dashboard displays the upstream version `v3.30.3`.

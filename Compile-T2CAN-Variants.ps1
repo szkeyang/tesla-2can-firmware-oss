@@ -25,7 +25,7 @@ if ([string]::IsNullOrWhiteSpace($ProjectPath)) {
 $sketch = (Resolve-Path -LiteralPath $ProjectPath).ProviderPath
 $sketchFiles = @(Get-ChildItem -LiteralPath $sketch -Filter '*.ino' -File)
 if ($sketchFiles.Count -ne 1) { throw 'Expected exactly one root .ino file.' }
-foreach ($required in @('dashboard_source.html', 'zh-CN/dashboard_source_zh-CN.html', 'tools/build_dashboard.py')) {
+foreach ($required in @('dashboard_source.html', 'tools/dashboard.en.json', 'tools/build_dashboard.py')) {
     if (!(Test-Path -LiteralPath (Join-Path $sketch $required) -PathType Leaf)) {
         throw "Missing project file: $required"
     }
@@ -51,12 +51,11 @@ $runRoot = Join-Path $output ((Get-Date -Format 'yyyyMMdd-HHmmss') + '-' + [guid
 $failed = @()
 
 # Python receives paths as arguments, never as executable source substitutions.
-# Both languages are staged so the original dashboard/header stay untouched.
+# Both UI languages are bundled into one sketch so the original dashboard/header stay untouched.
 $prepareCode = @'
 from pathlib import Path
 import shutil, subprocess, sys
 project, destination, output = map(lambda x: Path(x).resolve(), sys.argv[1:4])
-language = sys.argv[4]
 sketches = list(project.glob('*.ino'))
 if len(sketches) != 1:
     raise SystemExit('Expected exactly one root .ino file')
@@ -67,34 +66,31 @@ def ignore(directory, names):
             or (Path(directory) / n).resolve() in excluded]
 staged = destination / sketches[0].stem
 shutil.copytree(project, staged, ignore=ignore)
-if language == 'zh-CN':
-    shutil.copyfile(project / 'zh-CN/dashboard_source_zh-CN.html', staged / 'dashboard_source.html')
 subprocess.run([sys.executable, str(staged / 'tools/build_dashboard.py')], check=True)
 print(staged)
 '@
 
 Write-Host "Project: $sketch"
 Write-Host "Board: $fqbn"
-foreach ($language in @('en', 'zh-CN')) {
+foreach ($language in @('international')) {
     $destination = Join-Path $runRoot $language
     $buildPath = Join-Path $destination 'build'
     $artifacts = Join-Path $destination 'firmware'
     $log = Join-Path $destination 'compile.log'
     $compileSketch = Join-Path (Join-Path $destination 'work') $firmwareName
-    $suffix = if ($language -eq 'zh-CN') { '.zh-CN' } else { '' }
-    $releaseName = "$firmwareName$suffix"
+    $releaseName = "$firmwareName.international"
     $cliArgs = @('compile', '--fqbn', $fqbn, '--build-path', $buildPath, '--output-dir', $artifacts, $compileSketch)
     Write-Host "`n=== $language ==="
     Write-Host "Final OTA: $(Join-Path $finalBuild "$releaseName.OTA.bin")"
     Write-Host "Final fullflash: $(Join-Path $finalBuild "$releaseName.FULLFLASH.merged.bin")"
     if ($DryRun) {
-        Write-Host 'Plan: isolated sketch copy, regenerate index_html.h for this language, then compile.'
+        Write-Host 'Plan: isolated sketch copy, regenerate index_html.h with both languages, then compile.'
         Write-Host ('Command: "{0}" {1}' -f $cli, (($cliArgs | ForEach-Object { '"' + $_ + '"' }) -join ' '))
         continue
     }
     try {
         New-Item -ItemType Directory -Path $destination, $buildPath, $artifacts -Force | Out-Null
-        $prepared = & $pythonExe -c $prepareCode $sketch (Join-Path $destination 'work') $output $language
+        $prepared = & $pythonExe -c $prepareCode $sketch (Join-Path $destination 'work') $output
         if ($LASTEXITCODE -ne 0) { throw "Dashboard preparation failed (exit $LASTEXITCODE)." }
         $prepared | ForEach-Object { Write-Host $_ }
         if ($PrepareOnly) { continue }
@@ -127,6 +123,6 @@ foreach ($language in @('en', 'zh-CN')) {
 }
 if ($failed.Count -gt 0) { Write-Host ('Failed: ' + ($failed -join ', ')) -ForegroundColor Red; exit 1 }
 if ($DryRun) { Write-Host "`nDry run complete. No files changed and no compilation started." }
-elseif ($PrepareOnly) { Write-Host "`nBoth language sketches prepared without compiling: $runRoot" }
-else { Write-Host "`nBoth variants compiled. Final binaries: $finalBuild. Logs and work files: $runRoot" }
+elseif ($PrepareOnly) { Write-Host "`nBilingual sketch prepared without compiling: $runRoot" }
+else { Write-Host "`nBilingual firmware compiled. Final binaries: $finalBuild. Logs and work files: $runRoot" }
 exit 0
