@@ -32,9 +32,24 @@ select,input[type=password],input[type=text]{background:#12151c;color:var(--fg);
 .swhbar .btn{padding:9px 4px;font-size:13px;background:#232936;color:var(--fg);border:1px solid var(--line)}
 .swhbar .btn.on{background:var(--acc);color:#fff;border-color:var(--acc)}
 .note{font-size:12px;color:var(--sub);line-height:1.5;margin-top:8px}
+.languages{display:flex;justify-content:flex-end;gap:4px;margin-bottom:14px}
+.languages button{font:inherit;font-size:13px;color:var(--sub);background:transparent;border:0;border-radius:14px;padding:7px 12px}
+.languages [aria-pressed=true]{background:var(--card);color:var(--fg)}
+.top,.card>div[style*="display:flex"]{flex-wrap:wrap;gap:6px}
+.sw{flex-shrink:0}.swhbar{grid-template-columns:repeat(5,minmax(0,1fr))}
+.grid{grid-template-columns:repeat(2,minmax(0,1fr))}.kv{overflow-wrap:anywhere}
+.pinbar{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:8px}
+.pinbar button:last-child{grid-column:1/-1}
+.pinbar input{width:100%}
+.pinHint{font-size:12px;color:var(--sub);margin:8px 0}
 </style>
 </head>
 <body>
+<div class="languages" role="group" aria-label="Language / 语言">
+  <button type="button" data-lang="auto">跟随系统</button>
+  <button type="button" data-lang="zh" lang="zh-CN">中文</button>
+  <button type="button" data-lang="en" lang="en">English</button>
+</div>
 <div class="top">
   <div class="title">T2CAN 蓝牙控制台</div>
   <button class="btn" id="connBtn" onclick="connectBle()">连接蓝牙</button>
@@ -45,8 +60,9 @@ select,input[type=password],input[type=text]{background:#12151c;color:var(--fg);
     <span class="badge" id="bleState">未连接</span>
     <span class="k" id="meta" style="margin:0">—</span>
   </div>
+  <div class="pinHint">输入设备 Wi-Fi 密码（默认 12345678），此浏览器会记住密码。</div>
   <div class="pinbar">
-    <input id="pinInput" type="password" placeholder="输入设备 Wi-Fi 密码（默认 12345678，自动记住）" autocomplete="off">
+    <input id="pinInput" type="password" placeholder="设备 Wi-Fi 密码" autocomplete="off">
     <button class="btn sec" style="padding:8px 10px" onclick="togglePinVis()" id="pinEye">显示</button>
     <button class="btn sec" style="padding:8px 10px" onclick="savePinAndRetry()">确认</button>
   </div>
@@ -125,8 +141,8 @@ select,input[type=password],input[type=text]{background:#12151c;color:var(--fg);
 <div class="card">
   <div style="font-size:15px;font-weight:700;margin-bottom:10px">无线模式切换（互斥省电）</div>
   <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px">
-    <button class="btn warn" onclick="if(confirm('临时开启 Wi-Fi 热点（用于完整网页或 OTA 升级），下次重启/断电后自动恢复纯蓝牙模式。确认？'))sendCmd('WIFI_ONCE')">临时开 Wi-Fi (OTA用)</button>
-    <button class="btn sec" onclick="if(confirm('永久切回 Wi-Fi 热点模式（关闭蓝牙），确认？'))sendCmd('WIFI')">永久切回 Wi-Fi</button>
+    <button class="btn warn" onclick="if(confirm(ui('临时开启 Wi-Fi 热点（用于完整网页或 OTA 升级），下次重启/断电后自动恢复纯蓝牙模式。确认？','Enable Wi-Fi for the dashboard or OTA? BLE-only mode resumes on the next restart.')))sendCmd('WIFI_ONCE')">临时开 Wi-Fi (OTA用)</button>
+    <button class="btn sec" onclick="if(confirm(ui('永久切回 Wi-Fi 热点模式（关闭蓝牙），确认？','Switch to Wi-Fi permanently and turn off Bluetooth?')))sendCmd('WIFI')">永久切回 Wi-Fi</button>
   </div>
   <div class="note">安全说明：蓝牙名与口令自动同步你板子的 Wi-Fi 设置（采用动态随机挑战 SHA-256 校验，空中不传明文密码，连上即停广播）。若需硬件强切回 Wi-Fi，长按板载 <b>BOOT 键 2 秒</b>。</div>
 </div>
@@ -138,10 +154,94 @@ const TX ='6e400003-b5a3-f393-e0a9-e50e24dcca9e';
 const $=id=>document.getElementById(id);
 let rxChar=null,lastData=null,rxBuf='',authed=false,lastNonce='';
 const dec=new TextDecoder();
+// Only update page labels, never device names, input values or BLE commands.
+const englishLabels={
+  "输入设备 Wi-Fi 密码（默认 12345678），此浏览器会记住密码。": "Enter the device Wi-Fi password (default 12345678). This browser saves it locally.",
+  "T2CAN 安全蓝牙控制台 (Bluefy)": "T2CAN Secure BLE Console (Bluefy)",
+  "T2CAN 蓝牙控制台": "T2CAN BLE Console",
+  "连接蓝牙": "Connect BLE",
+  "未连接": "Disconnected",
+  "显示": "Show",
+  "确认": "Confirm",
+  "CAN A (车身)": "CAN A (Body)",
+  "CAN B (底盘)": "CAN B (Chassis)",
+  "电池健康度 (SoH)": "State of health (SoH)",
+  "自动(车端出厂值)": "Auto (vehicle)",
+  "满充 / 出厂容量": "Full / original capacity",
+  "剩余电量 / SOC": "Energy / SOC",
+  "电芯压差": "Cell voltage delta",
+  "最高 / 最低温度": "Max / min temp",
+  "最高 / 最低单体": "Max / min cell",
+  "电压 / 实时功率": "Voltage / power",
+  "方向盘加热（0x294）": "Wheel heat (0x294)",
+  "原厂": "Stock",
+  "关": "Off",
+  "自动": "Auto",
+  "1 档": "1",
+  "2 档": "2",
+  "监听车身总线 0x294，断电重启默认开启「自动」（需开空调）；超 3 秒无原厂帧自动停发。": "Body CAN 0x294. Auto on boot requires climate control. TX stops after 3 s without stock frames.",
+  "后排座椅加热（0x273）": "Rear seat heat (0x273)",
+  "全开 3 档": "All high",
+  "全关": "All off",
+  "全原厂": "All stock",
+  "后排左": "Left",
+  "3 档": "3",
+  "后排中": "Center",
+  "后排右": "Right",
+  "监听车身总线 0x273，携带锁车/鸣笛/开箱瞬时指令时自动避让；断电重启默认恢复原厂。": "Body CAN 0x273. Skips momentary commands such as lock, horn and trunk. Returns to Stock on boot.",
+  "常用功能开关": "Quick controls",
+  "非高速 ALC（普通道路打灯变道）": "Off-highway ALC (signaled lane changes)",
+  "自动转向灯（NOA 变道自动打灯）": "Auto signals (NOA lane changes)",
+  "TLSSC（红绿灯识别控制）": "TLSSC (Traffic Light and Stop Sign Control)",
+  "V12/V13 HW3（关=扩召唤85m）": "V12/V13 HW3 (off extends Summon to 85 m)",
+  "恢复 TLSSC（0x331 改写）": "Restore TLSSC (0x331 override)",
+  "无线模式切换（互斥省电）": "Wireless mode (one at a time)",
+  "临时开 Wi-Fi (OTA用)": "Wi-Fi once (OTA)",
+  "永久切回 Wi-Fi": "Use Wi-Fi permanently",
+  "安全说明：蓝牙名与口令自动同步你板子的 Wi-Fi 设置（采用动态随机挑战 SHA-256 校验，空中不传明文密码，连上即停广播）。若需硬件强切回 Wi-Fi，长按板载": "The BLE name and password follow Wi-Fi settings. A random SHA-256 challenge keeps the password off the air. Advertising stops on connection. To restore Wi-Fi, hold",
+  "BOOT 键 2 秒": "BOOT for 2 seconds",
+  "。": ".",
+  "跟随系统": "System"
+};
+let english=false;
+let connectionLabel=null;
+const ui=(zh,en)=>english?en:zh;
+function showConnection(label,state){
+  connectionLabel=label;
+  $('bleState').textContent=label();
+  $('bleState').className='badge '+state;
+}
+const staticText=[];
+const walker=document.createTreeWalker(document.body,NodeFilter.SHOW_TEXT);
+while(walker.nextNode()){
+  const node=walker.currentNode;
+  const key=node.data.trim();
+  if(Object.prototype.hasOwnProperty.call(englishLabels,key))staticText.push([node,node.data,node.data.replace(key,englishLabels[key])]);
+}
+function applyLanguage(mode){
+  english=mode==='en'||(mode==='auto'&&!/^zh(-|$)/i.test(navigator.language));
+  document.documentElement.lang=ui('zh-CN','en');
+  document.title=ui('T2CAN 安全蓝牙控制台 (Bluefy)','T2CAN Secure BLE Console (Bluefy)');
+  $('pinInput').placeholder=ui('设备 Wi-Fi 密码','Device Wi-Fi password');
+  for(const [node,zh,en] of staticText)node.data=ui(zh,en);
+  $('pinEye').textContent=$('pinInput').type==='password'?ui('显示','Show'):ui('隐藏','Hide');
+  for(const button of document.querySelectorAll('[data-lang]')){
+    button.setAttribute('aria-pressed',String(button.dataset.lang===mode));
+  }
+  if(connectionLabel)$('bleState').textContent=connectionLabel();
+  if(lastData)render(lastData);
+}
+function recall(key){try{return localStorage.getItem(key)}catch{return null}}
+function remember(key,value){try{localStorage.setItem(key,value)}catch{}}
+document.querySelectorAll('[data-lang]').forEach(button=>button.onclick=()=>{
+  remember('t2canBleLanguage',button.dataset.lang);
+  applyLanguage(button.dataset.lang);
+});
+applyLanguage(recall('t2canBleLanguage')||'auto');
 const sel=$('capSel');
-sel.value=localStorage.getItem('bleCapRef')||'auto';
-sel.onchange=()=>{localStorage.setItem('bleCapRef',sel.value);if(lastData)render(lastData);};
-$('pinInput').value=localStorage.getItem('blePin')||'';
+sel.value=recall('bleCapRef')||'auto';
+sel.onchange=()=>{remember('bleCapRef',sel.value);if(lastData)render(lastData);};
+$('pinInput').value=recall('blePin')||'';
 
 // 纯 JS 标准 SHA-256（兼容 file:// 本地文件与 iOS Bluefy，无 crypto.subtle 限制）
 function sha256Hex(str){
@@ -192,12 +292,12 @@ function togglePinVis(){
   const inp=$('pinInput');
   const show=inp.type==='password';
   inp.type=show?'text':'password';
-  $('pinEye').textContent=show?'隐藏':'显示';
+  $('pinEye').textContent=show?ui('隐藏','Hide'):ui('显示','Show');
 }
 
 function savePinAndRetry(){
   const pin=$('pinInput').value.trim();
-  if(pin)localStorage.setItem('blePin',pin);
+  if(pin)remember('blePin',pin);
   if(rxChar&&!authed){
     if(lastNonce&&pin)sendRaw('AUTH='+sha256Hex(lastNonce+':'+pin));
     else sendRaw('HELLO');
@@ -211,25 +311,27 @@ async function sendRaw(cmd){
     if(rxChar.writeValueWithResponse){await rxChar.writeValueWithResponse(data);}
     else{await rxChar.writeValue(data);}
   }catch(e){
-    try{await rxChar.writeValueWithoutResponse(data);}catch(e2){alert('发送失败: '+e2);}
+    try{await rxChar.writeValueWithoutResponse(data);}catch(e2){alert(ui('发送失败: ','Send failed: ')+e2);}
   }
 }
 
 async function sendCmd(cmd){
-  if(!rxChar){alert('请先点击右上角「连接蓝牙」');return;}
-  if(!authed){alert('尚未通过密码鉴权，请先在上方输入 Wi-Fi 密码并点「确认」');return;}
+  if(!rxChar){alert(ui('请先点击右上角「连接蓝牙」','Tap Connect BLE first.'));return;}
+  if(!authed){alert(ui('尚未通过密码鉴权，请先在上方输入 Wi-Fi 密码并点「确认」','Enter the Wi-Fi password above and tap Confirm.'));return;}
   await sendRaw(cmd);
 }
 
 async function connectBle(){
   try{
     const pin=$('pinInput').value.trim();
-    if(pin)localStorage.setItem('blePin',pin);
-    $('bleState').textContent='搜索中…';$('bleState').className='badge warn';
+    if(pin)remember('blePin',pin);
+
+    showConnection(()=>ui('搜索中…','Scanning…'),'warn');
     // 按服务 UUID 过滤，自动匹配你自定义的蓝牙/Wi-Fi 名称（如 T2-XXXX）
     const dev=await navigator.bluetooth.requestDevice({filters:[{services:[SVC]}],optionalServices:[SVC]});
     dev.addEventListener('gattserverdisconnected',()=>{
-      $('bleState').textContent='已断开';$('bleState').className='badge bad';
+
+      showConnection(()=>ui('已断开','Disconnected'),'bad');
       rxChar=null;authed=false;lastNonce='';
     });
     const srv=await dev.gatt.connect();
@@ -249,11 +351,13 @@ async function connectBle(){
       }
       if(rxBuf.length>2048)rxBuf='';
     });
-    $('bleState').textContent='正在安全校验…';$('bleState').className='badge warn';
+
+    showConnection(()=>ui('正在安全校验…','Authenticating…'),'warn');
     await sendRaw('HELLO');
   }catch(e){
-    $('bleState').textContent='连接失败';$('bleState').className='badge bad';
-    alert('蓝牙连接失败: '+e);
+
+    showConnection(()=>ui('连接失败','Connection failed'),'bad');
+    alert(ui('蓝牙连接失败: ','BLE connection failed: ')+e);
   }
 }
 
@@ -262,11 +366,13 @@ async function handleMsg(d){
     authed=false;
     if(d.nonce)lastNonce=d.nonce;
     if(d.err==='locked'){
-      $('bleState').textContent='密码错过多，已锁定 '+(d.sec||60)+'s';$('bleState').className='badge bad';
+
+      showConnection(()=>ui('密码错过多，已锁定 ','Too many attempts. Locked for ')+(d.sec||60)+'s','bad');
       return;
     }
     if(d.err==='bad_pin'){
-      $('bleState').textContent='密码错误（剩余 '+(d.left||0)+' 次）';$('bleState').className='badge bad';
+
+      showConnection(()=>ui('密码错误（剩余 ','Wrong password (')+(d.left||0)+ui(' 次）',' attempts left)'),'bad');
       return;
     }
     if(d.nonce){
@@ -274,22 +380,24 @@ async function handleMsg(d){
       if(pin){
         await sendRaw('AUTH='+sha256Hex(d.nonce+':'+pin));
       }else{
-        $('bleState').textContent='请输入密码并点「确认」';$('bleState').className='badge warn';
+
+        showConnection(()=>ui('请输入密码并点「确认」','Enter password and tap Confirm'),'warn');
       }
     }
     return;
   }
   if(d.auth===1){
     authed=true;
-    $('bleState').textContent='已安全连接'+(d.name?' · '+d.name:'');$('bleState').className='badge ok';
+
+    showConnection(()=>ui('已安全连接','Securely connected')+(d.name?' · '+d.name:''),'ok');
     if(d.fw){lastData=d;render(d);}
   }
 }
 
 function render(d){
   $('meta').textContent=d.fw+' · RAM '+(d.heap/1024).toFixed(0)+'KB · '+d.up+'s';
-  $('canA').textContent=d.canA?'正常在线':'无报文';$('canA').style.color=d.canA?'var(--ok)':'var(--warn)';
-  $('canB').textContent=d.canB?'正常在线':'无报文';$('canB').style.color=d.canB?'var(--ok)':'var(--warn)';
+  $('canA').textContent=d.canA?ui('正常在线','Online'):ui('无报文','No frames');$('canA').style.color=d.canA?'var(--ok)':'var(--warn)';
+  $('canB').textContent=d.canB?ui('正常在线','Online'):ui('无报文','No frames');$('canB').style.color=d.canB?'var(--ok)':'var(--warn)';
   $('swAlc').checked=!!d.alc;
   $('swBlink').checked=!!d.blink;
   $('swTlssc').checked=!!d.tlssc;
@@ -301,14 +409,14 @@ function render(d){
       b.classList.toggle('on',Number(b.dataset.swh)===cur);
       b.disabled=!sup&&Number(b.dataset.swh)!==0;
     });
-    const stkMap={OFF:'关',AUTO:'自动',LOW:'1 档',HIGH:'2 档',NONE:'无报文'};
+    const stkMap={OFF:ui('关','Off'),AUTO:ui('自动','Auto'),LOW:ui('1 档','1'),HIGH:ui('2 档','2'),NONE:ui('无报文','No frames')};
     const stk=stkMap[d.swhStk]||d.swhStk||'—';
     const dc=(d.swhDc!=null&&Number(d.swhDc)<=100)?(Number(d.swhDc)+'%'):'—';
-    if(!sup){$('swhBadge').textContent='当前拓扑不支持';$('swhBadge').className='badge bad';}
-    else if(cur===0){$('swhBadge').textContent='原厂 · '+stk+' · 输出 '+dc;$('swhBadge').className='badge';}
-    else if(d.swhFresh){$('swhBadge').textContent='运行中 · 输出 '+dc;$('swhBadge').className='badge ok';}
-    else{$('swhBadge').textContent='等待 0x294';$('swhBadge').className='badge warn';}
-    $('swhNote').textContent='0x294 收 '+(d.swhRx||0)+' / 发 '+(d.swhTx||0)+' · 使能发 '+(d.cfgTx||0)+' · 实测输出 '+dc+'。';
+    if(!sup){$('swhBadge').textContent=ui('当前拓扑不支持','Unsupported wiring');$('swhBadge').className='badge bad';}
+    else if(cur===0){$('swhBadge').textContent=ui('原厂 · ','Stock · ')+stk+ui(' · 输出 ',' · Output ')+dc;$('swhBadge').className='badge';}
+    else if(d.swhFresh){$('swhBadge').textContent=ui('运行中 · 输出 ','Active · Output ')+dc;$('swhBadge').className='badge ok';}
+    else{$('swhBadge').textContent=ui('等待 0x294','Waiting for 0x294');$('swhBadge').className='badge warn';}
+    $('swhNote').textContent=ui('0x294 收 ','0x294 RX ')+(d.swhRx||0)+ui(' / 发 ',' / TX ')+(d.swhTx||0)+ui(' · 使能发 ',' · Enable TX ')+(d.cfgTx||0)+ui(' · 实测输出 ',' · Measured output ')+dc+ui('。','.');
   }
   if(Array.isArray(d.rsh)){
     const sup=d.swhSup!==0,any=d.rsh.some(v=>Number(v)!==0);
@@ -319,11 +427,11 @@ function render(d){
     });
     document.querySelectorAll('[data-rsh-all]').forEach(b=>{b.disabled=!sup&&b.dataset.rshAll!=='S';});
     const stk=Array.isArray(d.rshStk)?d.rshStk.join('/'):'—';
-    if(!sup){$('rshBadge').textContent='当前拓扑不支持';$('rshBadge').className='badge bad';}
-    else if(!any){$('rshBadge').textContent='原厂 · '+stk;$('rshBadge').className='badge';}
-    else if(d.rshFresh){$('rshBadge').textContent='运行中 · 原厂 '+stk;$('rshBadge').className='badge ok';}
-    else{$('rshBadge').textContent='等待 0x273';$('rshBadge').className='badge warn';}
-    $('rshNote').textContent='0x273 收 '+(d.rshRx||0)+' / 发 '+(d.rshTx||0)+' · 使能发 '+(d.cfgTx||0)+' · 瞬时动作帧自动避让。';
+    if(!sup){$('rshBadge').textContent=ui('当前拓扑不支持','Unsupported wiring');$('rshBadge').className='badge bad';}
+    else if(!any){$('rshBadge').textContent=ui('原厂 · ','Stock · ')+stk;$('rshBadge').className='badge';}
+    else if(d.rshFresh){$('rshBadge').textContent=ui('运行中 · 原厂 ','Active · Stock ')+stk;$('rshBadge').className='badge ok';}
+    else{$('rshBadge').textContent=ui('等待 0x273','Waiting for 0x273');$('rshBadge').className='badge warn';}
+    $('rshNote').textContent=ui('0x273 收 ','0x273 RX ')+(d.rshRx||0)+ui(' / 发 ',' / TX ')+(d.rshTx||0)+ui(' · 使能发 ',' · Enable TX ')+(d.cfgTx||0)+ui(' · 瞬时动作帧自动避让。',' · Momentary commands skipped.');
   }
   if(d.bms){
     $('cap').textContent=d.full.toFixed(1)+' / '+(d.bol>10?d.bol.toFixed(1):'—')+' kWh';
@@ -337,7 +445,7 @@ function render(d){
       const soh=Math.min(100,(d.full/ref)*100);
       $('soh').textContent=soh.toFixed(1)+'%';
       $('soh').style.color=soh>=90?'var(--ok)':(soh>=80?'var(--warn)':'var(--bad)');
-    }else{$('soh').textContent='选容量';}
+    }else{$('soh').textContent=ui('选容量','Choose capacity');}
   }
 }
 </script>

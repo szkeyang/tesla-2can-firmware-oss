@@ -1,6 +1,6 @@
 <!DOCTYPE html>
 
-<html lang="ko">
+<html lang="zh-CN">
 <head>
 <meta charset="utf-8"/>
 <meta content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover" name="viewport"/>
@@ -598,12 +598,21 @@ body.t2-2027 #s3ResetAll>div:first-child{min-width:0;flex:1}
 body.t2-2027 .panelin,body.t2-2027 .wizardIn{padding-bottom:calc(120px + env(safe-area-inset-bottom))}
 body.t2-2027 .panel{scroll-padding-bottom:calc(100px + env(safe-area-inset-bottom))}
 @media(max-width:360px){body.t2-2027 #panelOta .otaFileRow{align-items:stretch;flex-direction:column}body.t2-2027 #panelOta .otaFileName{flex:none}}
+body.t2-2027 .setupLang{background:transparent;color:inherit;font:inherit;font-size:12px;border:1px solid currentColor;border-radius:18px;padding:8px 13px}
+html:lang(en) body.t2-2027 .quickMini .qt{font-size:clamp(10px,3.1vw,13px);white-space:normal;text-align:center}
+html:lang(en) body.t2-2027 .homeInjectionStats .homeMetaV{font-size:14px;white-space:normal;overflow-wrap:anywhere}
+html:lang(en) body.t2-2027 .homeInjectionStats{grid-template-columns:repeat(2,54px);gap:5px}
+html:lang(en) .setupTop{flex-wrap:wrap;gap:8px}
+html:lang(en) body.t2-2027 :is(.listkey,.listdesc,.detailLeft,.detailSub,.labControlTitle,.labControlSub,.setupSub,.vehicleChoiceName,.btn,.warningTitle){white-space:normal;overflow-wrap:anywhere;word-break:normal}
+html:lang(en) body.t2-2027 :is(.listrow,.detailRow,.labControlRow)>div:first-child{min-width:0}
+html:lang(en) body.t2-2027 :is(.listrow,.detailRow,.labControlRow){height:auto;padding-block:10px}
+html:lang(en) body.t2-2027 .swhGrid .btn{font-size:12px;padding-inline:2px}
 </style>
 </head>
 <body class="t2-2027" data-ap="STANDBY">
 <section aria-label="车辆配置设置" class="setupShell" id="vehicleSetup">
 <div class="setupInner">
-<div class="setupTop"><div class="setupBrand">TESLA 解锁</div><div class="setupMode" id="setupModeLabel">配置模式</div></div>
+<div class="setupTop"><div class="setupBrand">TESLA 解锁</div><button type="button" class="setupLang" id="setupLang">English</button><div class="setupMode" id="setupModeLabel">配置模式</div></div>
 <div class="setupEyebrow" id="setupEyebrow">首次启动</div>
 <div class="setupTitle" id="setupTitle">请选择车辆。</div>
 <div class="setupSub" id="setupSub">T-2CAN 需要车辆配置才能初始化 CAN 功能。请在下方选择准确的车型。</div>
@@ -664,7 +673,7 @@ body.t2-2027 .panel{scroll-padding-bottom:calc(100px + env(safe-area-inset-botto
 <section class="card homeBus homeCanBCard"><div class="homeBusTop"><div class="homeBusName" data-role="VH" id="homeCanBName">CAN B</div><div class="badge" id="canBBadge">—</div></div><div class="homeBusVal" id="canBTraffic">等待中</div><div class="homeBusMeta" id="canBAge">尚无报文</div></section>
 </div>
 <section class="card" style="margin-top:10px">
-<div class="listrow clickable" data-panel="panelSteeringHeat" id="homeSteeringHeatRow"><div><div class="listkey">方向盘与后排加热</div><div class="listdesc" id="homeSteeringHeatDesc">方向盘 0x294 + 后排三座 0x273 · 1.5 秒无原厂帧停发。</div></div><div class="rowRight"><span class="value" id="homeSteeringHeatState">跟随原厂</span><span class="chev">›</span></div></div>
+<div class="listrow clickable" data-panel="panelSteeringHeat" id="homeSteeringHeatRow"><div><div class="listkey">方向盘与后排加热</div><div class="listdesc" id="homeSteeringHeatDesc">方向盘 0x294 + 后排三座 0x273 · 3 秒无原厂帧停发。</div></div><div class="rowRight"><span class="value" id="homeSteeringHeatState">跟随原厂</span><span class="chev">›</span></div></div>
 <div class="listrow clickable" onclick="location.href='/bms'"><div><div class="listkey">电池健康体检（BMS SoH）</div><div class="listdesc">查看电池衰减、满充容量、电芯压差与温度。</div></div><span class="chev">›</span></div>
 <div class="listrow clickable" onclick="if(confirm('切换为纯蓝牙模式（T2CAN-BLE）后将关闭 Wi-Fi 热点以省电，后续可在蓝牙页面一键重开 Wi-Fi，或长按板子 BOOT 键 2 秒强开 Wi-Fi。确认切换？')){fetch('/api/radio/mode?mode=ble',{method:'POST'}).then(()=>alert('正在重启进入纯蓝牙模式（设备名 T2CAN-BLE）…'))}"><div><div class="listkey">切换为纯蓝牙模式（关 Wi-Fi 省电）</div><div class="listdesc">iPhone 用 Bluefy 蓝牙直连，不切手机 Wi-Fi。</div></div><span class="chev">›</span></div>
 </section>
@@ -716,6 +725,14 @@ body.t2-2027 .panel{scroll-padding-bottom:calc(100px + env(safe-area-inset-botto
 <div class="listrow clickable" data-panel="panelAbout"><div><div class="listkey">关于</div><div class="listdesc">固件版本及项目链接</div></div><span class="chev">›</span></div>
 <div class="listrow clickable" data-panel="panelWireless"><div><div class="listkey">无线连接</div><div class="listdesc" id="wirelessDesc">蓝牙、S3XY 自动重连和 Wi-Fi</div></div><span class="chev">›</span></div>
 
+<div class="listrow settingChoiceRow">
+  <div class="listkey">语言</div>
+  <div class="settingChoiceButtons" role="group" aria-label="界面语言">
+    <button type="button" data-ui-lang="auto">跟随系统</button>
+    <button type="button" data-ui-lang="zh" lang="zh-CN">中文</button>
+    <button type="button" data-ui-lang="en" lang="en">English</button>
+  </div>
+</div>
 <div class="listrow settingChoiceRow"><div><div class="listkey">外观</div><div class="listdesc" id="dashboardThemeDesc">跟随手机设置</div></div><div class="settingChoiceButtons" role="group" aria-label="界面外观"><button type="button" data-theme-choice="system" aria-pressed="false">跟随手机</button><button type="button" data-theme-choice="light" aria-pressed="false">浅色</button><button type="button" data-theme-choice="dark" aria-pressed="false">深色</button></div><select aria-label="界面外观设置值" class="settingSourceSelect" id="dashboardThemeMode" tabindex="-1" aria-hidden="true"><option value="system">跟随手机</option><option value="light">浅色</option><option value="dark">深色</option></select></div>
 <div class="listrow settingChoiceRow"><div><div class="listkey">数据刷新间隔</div><div class="listdesc" id="dashboardPollDesc">主页刷新 · 默认 0.5 秒</div></div><div class="settingChoiceButtons" role="group" aria-label="界面轮询频率"><button type="button" data-poll-choice="250" aria-pressed="false">250 毫秒</button><button type="button" data-poll-choice="500" aria-pressed="false">500 毫秒</button><button type="button" data-poll-choice="1000" aria-pressed="false">1000 毫秒</button></div><select aria-label="界面轮询频率设置值" class="settingSourceSelect" id="dashboardPollRate" tabindex="-1" aria-hidden="true"><option value="250">250 毫秒</option><option value="500">500 毫秒</option><option value="1000">1000 毫秒</option></select></div>
 <div class="listrow clickable" data-panel="panelDiag"><div><div class="listkey">诊断 / 恢复</div><div class="listdesc">计数器、启动记录和系统日志</div></div><span class="chev">›</span></div>
@@ -1203,6 +1220,35 @@ function syncChecks(ids,v){ids.forEach(id=>{const e=$(id);if(e)e.checked=!!v})}
 function syncSettingChoices(attribute,value){document.querySelectorAll('['+attribute+']').forEach(button=>button.setAttribute('aria-pressed',String(button.getAttribute(attribute)===String(value))))}
 function renderDashboardPollRate(){const e=$('dashboardPollRate'),d=$('dashboardPollDesc');if(e)e.value=String(dashboardPollMs);if(d)d.textContent="主页刷新 · "+dashboardPollMs+' ms'+(dashboardPollMs===500?" · 默认":'');syncSettingChoices('data-poll-choice',dashboardPollMs)}function setDashboardPollRate(ms){ms=Number(ms);if(!DASHBOARD_POLL_OPTIONS.includes(ms))ms=500;dashboardPollMs=ms;try{localStorage.setItem('t2canDashboardPollMs',String(ms))}catch(e){}renderDashboardPollRate();if(typeof pollLast==='object')pollLast.homeSnap=0;if(universalBootReady&&typeof pollTick==='function')pollTick(true);}if($('dashboardPollRate')){$('dashboardPollRate').onchange=e=>setDashboardPollRate(e.target.value);renderDashboardPollRate()}
 if($('dashboardThemeMode')){$('dashboardThemeMode').onchange=e=>{window.t2Theme.setMode(e.target.value);syncSettingChoices('data-theme-choice',window.t2Theme.mode)};window.t2Theme.refresh();syncSettingChoices('data-theme-choice',window.t2Theme.mode)}
+// Language belongs to this browser, never to the vehicle profile.
+(function bindLanguage(){
+  const active=document.documentElement.lang==='en'?'en':'zh';
+  const url=new URL(location.href);
+  let saved;
+  try{saved=document.cookie.match(/(?:^|;\s*)t2can_ui=(zh|en)(?:;|$)/)?.[1]}catch{}
+  const requested=url.searchParams.get('ui');
+  const selected=['zh','en','auto'].includes(requested)?requested:(saved||'auto');
+  function choose(next){
+    if(otaUploading||downloadInProgress||next===selected)return;
+    if(!confirm("切换语言会重新加载页面，未保存的更改将丢失。"))return;
+    const ttl=next==='auto'?0:31536000;
+    try{document.cookie='t2can_ui='+next+'; Path=/; Max-Age='+ttl+'; SameSite=Lax'}catch{}
+    // The query also lets a browser without cookies change the current page.
+    url.searchParams.set('ui',next);
+    location.replace(url.href);
+  }
+  const toggle=$('setupLang');
+  toggle.textContent=active==='zh'?'English':'中文';
+  toggle.onclick=()=>choose(active==='zh'?'en':'zh');
+  document.querySelectorAll('[data-ui-lang]').forEach(button=>{
+    button.setAttribute('aria-pressed',String(selected===button.dataset.uiLang));
+    button.onclick=()=>choose(button.dataset.uiLang);
+  });
+  if(url.searchParams.has('ui')&&(selected==='auto'||saved===selected)){
+    url.searchParams.delete('ui');
+    history.replaceState(history.state,'',url.href);
+  }
+})();
 document.querySelectorAll('[data-theme-choice]').forEach(button=>button.onclick=()=>{window.t2Theme.setMode(button.dataset.themeChoice);syncSettingChoices('data-theme-choice',window.t2Theme.mode)});
 document.querySelectorAll('[data-poll-choice]').forEach(button=>button.onclick=()=>setDashboardPollRate(button.dataset.pollChoice));
 async function loadNag(){try{nagCfg=await jget('/api/nag/config');renderNagCfg()}catch(e){}}
@@ -1642,7 +1688,7 @@ function renderDevices(s){const devs=s.devices||[],btOn=!!s.bluetoothEnabled,con
  const list=$('deviceList');if(!devs.length){const sig='EMPTY:'+btOn;if(s3DeviceSig!==sig){list.innerHTML='<div class="empty">'+(btOn?"尚未配对 S3XY 按键。<br>Tap + 添加按键 to get started.":"蓝牙已关闭.<br>Saved button settings remain preserved.")+'</div>';s3DeviceSig=sig}return}const sig=s3Sig(devs);if(sig!==s3DeviceSig){buildDeviceCards(devs);s3DeviceSig=sig}devs.forEach(d=>{const card=list.querySelector(`.device[data-id="${d.id}"]`);if(card)updateDeviceCard(card,d,btOn)})}
 function openDevice(id){selectedDeviceId=String(id);renderSelectedDevice();openPanel('panelDevice')}
 function renderSelectedDevice(){const d=currentDevice();if(!d)return;const btOn=!!lastS3?.bluetoothEnabled,[label,cls]=friendlyDeviceState(d,btOn);$('deviceDetailName').textContent=d.name||`S3XY 按键 ${d.id}`;$('deviceDetailTitle').textContent=d.name||`S3XY 按键 ${d.id}`;$('deviceDetailIcon').textContent='B'+d.id;$('deviceDetailAddress').textContent=d.address||'—';const st=$('deviceDetailStatus');st.textContent=label;st.className='statusBig '+(cls==='good'?'good':cls==='wait'?'warn':cls==='bad'?'bad':'');$('deviceDetailSignal').textContent=d.connected?signalLabel(d.rssi):"当前未连接";$('deviceSingleAction').textContent=actionLabel(d.singleAction);$('deviceDoubleAction').textContent=actionLabel(d.doubleAction);$('deviceLongAction').textContent=actionLabel(d.longAction);$('deviceAutoToggle').checked=!!d.autoConnect;$('deviceAutoToggle').disabled=!btOn;$('deviceConnectionValue').textContent=label;$('deviceConnectionValue').className='detailValue '+(cls==='good'?'good':cls==='wait'?'warn':cls==='bad'?'bad':'');$('deviceConnectionSub').textContent=d.connected?signalLabel(d.rssi):(d.paused?"已手动断开":"当前蓝牙状态");$('deviceLinkLabel').textContent=d.connected?"断开连接":'Connect';$('deviceLinkSub').textContent=d.connected?"断开此按键，直到手动重新连接。":"立即手动连接。";$('deviceLinkControl').classList.toggle('disabled',!btOn);$('deviceAutoNote').textContent=lastS3?.autoEnabled?"全局自动连接已开启。此设备设置决定是否自动连接此按键。":"“设置 → 无线连接”中的全局自动连接已关闭。"}
-function renderDeviceDiag(){const d=currentDevice();if(!d)return;$('diagDeviceName').textContent=(d.name||`S3XY 按键 ${d.id}`)+"诊断";$('diagState').textContent=d.state||'—';$('diagRssi').textContent=d.rssi>-120?d.rssi+' dBm':'—';$('diagSecure').textContent=d.secure?'YES':'NO';$('diagNotifyReady').textContent=d.subscribed?'YES':'NO';$('diagSingle').textContent=d.singleCount||0;$('diagDouble').textContent=d.doubleCount||0;$('diagLong').textContent=d.longCount||0;$('diagNotifyCounts').textContent=(d.notifyCount||0)+' / '+(d.unparsedCount||0);$('diagAddrType').textContent=d.addressTypeKnown?String(d.addressType):'—';$('diagPeerId').textContent=d.idHex||'—';$('diagPeerIdNvs').textContent=d.peerIdLen?(d.identityPersistVerified?'YES':'NO'):'NO ID';$('diagPeerIdNvs').className=d.peerIdLen&&d.identityPersistVerified?'good':(d.peerIdLen?'bad':'');$('diagAck').textContent=d.handshakeAckCount||0;$('diagLastNotify').textContent=d.lastNotify||'—';$('diagError').textContent=d.error||'—';$('diagReconnects').textContent=d.autoReconnects||0;$('diagAttempts').textContent=d.autoAttempts||0;$('diagFailures').textContent=d.autoFailures||0;$('diagAutoPath').textContent=d.lastAutoPath||'—';$('diagDiscoverMs').textContent=d.lastDiscoverMs?fmtMs(d.lastDiscoverMs):'—';$('diagConnectMs').textContent=d.lastConnectMs?fmtMs(d.lastConnectMs):'—';$('diagReadyMs').textContent=d.lastReadyMs?fmtMs(d.lastReadyMs):'—';$('diagIdentityRecovery').textContent=d.peerIdLen?(d.identityPersistVerified?'READY · NVS VERIFIED':'ID PRESENT · NVS VERIFY FAILED'):'NEEDS ONE READY CONNECTION';$('diagRetry').textContent=d.retryInMs?((Number(d.retryInMs)/1000).toFixed(1)+' s'):'—';$('diagHandshake').disabled=!(lastS3?.bluetoothEnabled&&d.connected)}
+function renderDeviceDiag(){const d=currentDevice();if(!d)return;$('diagDeviceName').textContent=(d.name||`S3XY 按键 ${d.id}`)+" · "+"诊断";$('diagState').textContent=d.state||'—';$('diagRssi').textContent=d.rssi>-120?d.rssi+' dBm':'—';$('diagSecure').textContent=d.secure?'YES':'NO';$('diagNotifyReady').textContent=d.subscribed?'YES':'NO';$('diagSingle').textContent=d.singleCount||0;$('diagDouble').textContent=d.doubleCount||0;$('diagLong').textContent=d.longCount||0;$('diagNotifyCounts').textContent=(d.notifyCount||0)+' / '+(d.unparsedCount||0);$('diagAddrType').textContent=d.addressTypeKnown?String(d.addressType):'—';$('diagPeerId').textContent=d.idHex||'—';$('diagPeerIdNvs').textContent=d.peerIdLen?(d.identityPersistVerified?'YES':'NO'):'NO ID';$('diagPeerIdNvs').className=d.peerIdLen&&d.identityPersistVerified?'good':(d.peerIdLen?'bad':'');$('diagAck').textContent=d.handshakeAckCount||0;$('diagLastNotify').textContent=d.lastNotify||'—';$('diagError').textContent=d.error||'—';$('diagReconnects').textContent=d.autoReconnects||0;$('diagAttempts').textContent=d.autoAttempts||0;$('diagFailures').textContent=d.autoFailures||0;$('diagAutoPath').textContent=d.lastAutoPath||'—';$('diagDiscoverMs').textContent=d.lastDiscoverMs?fmtMs(d.lastDiscoverMs):'—';$('diagConnectMs').textContent=d.lastConnectMs?fmtMs(d.lastConnectMs):'—';$('diagReadyMs').textContent=d.lastReadyMs?fmtMs(d.lastReadyMs):'—';$('diagIdentityRecovery').textContent=d.peerIdLen?(d.identityPersistVerified?'READY · NVS VERIFIED':'ID PRESENT · NVS VERIFY FAILED'):'NEEDS ONE READY CONNECTION';$('diagRetry').textContent=d.retryInMs?((Number(d.retryInMs)/1000).toFixed(1)+' s'):'—';$('diagHandshake').disabled=!(lastS3?.bluetoothEnabled&&d.connected)}
 function openActionSheet(gesture){const d=currentDevice();if(!d)return;actionGesture=gesture;const title=gesture[0].toUpperCase()+gesture.slice(1);$('actionSheetTitle').textContent=title+' Action';$('actionSheetSub').textContent=`选择 ${title.toLowerCase()} 按下时执行的动作。`;const current=d[gesture+'Action']||'none',available=availableActionOptions(),supported=available.some(([v])=>v===current),rows=supported?available:[[current,actionLabel(current)+" · 当前车型配置不支持"],...available];$('actionChoices').innerHTML=rows.map(([v,l],i)=>`<button class="actionChoice ${v===current?'selected':''}" data-action="${v}" ${!supported&&i===0?'disabled':''}><span>${l}</span><span class="check">${!supported&&i===0?'LOCK':'✓'}</span></button>`).join('');$('actionChoices').querySelectorAll('.actionChoice:not([disabled])').forEach(b=>b.onclick=()=>setSelectedAction(b.dataset.action));$('actionSheet').classList.add('show');$('sheetback').classList.add('show')}
 function closeActionSheet(){$('actionSheet').classList.remove('show');$('sheetback').classList.remove('show');actionGesture=null}
 async function setSelectedAction(action){const d=currentDevice(),g=actionGesture;if(!d||!g)return;try{await post(`/api/s3xy/device/action?id=${d.id}&gesture=${encodeURIComponent(g)}&action=${encodeURIComponent(action)}`);d[g+'Action']=action;;closeActionSheet();renderSelectedDevice();setTimeout(fetchS3,80)}catch(e){}}
@@ -1657,7 +1703,7 @@ $('deviceDiagnosticsRow').onclick=()=>{if(!lastS3?.diagnosticsEnabled)return;ren
 $('deviceAutoToggle').onchange=async e=>{const d=currentDevice();if(!d)return;const val=e.target.checked;try{await post(`/api/s3xy/device/auto?id=${d.id}&enabled=${val?'1':'0'}`);d.autoConnect=val;;fetchS3()}catch(x){e.target.checked=!val;}};
 $('deviceRename').onclick=async()=>{const d=currentDevice();if(!d)return;const name=prompt("设备名称",d.name||"S3XY 按键");if(!name||!name.trim())return;try{await post(`/api/s3xy/device/rename?id=${d.id}&name=${encodeURIComponent(name.trim())}`);d.name=name.trim();;fetchS3()}catch(e){}};
 $('deviceLinkControl').onclick=async()=>{const d=currentDevice();if(!d||!lastS3?.bluetoothEnabled)return ;try{await post(`/api/s3xy/device/${d.connected?'disconnect':'connect'}?id=${d.id}`);;setTimeout(fetchS3,250)}catch(e){}};
-$('deviceForget').onclick=async()=>{const d=currentDevice();if(!d||!lastS3?.bluetoothEnabled)return;if(!confirm(`忘记 ${d.name||"this S3XY 按键"}？
+$('deviceForget').onclick=async()=>{const d=currentDevice();if(!d||!lastS3?.bluetoothEnabled)return;if(!confirm(`忘记 ${d.name||"this S3XY 按键"}?
 
 将移除已保存的注册信息、动作映射和 BLE 绑定。`))return;try{await post('/api/s3xy/device/forget?id='+d.id);;selectedDeviceId=null;closePanels();setTimeout(fetchS3,350)}catch(e){}};
 $('diagHandshake').onclick=async()=>{const d=currentDevice();if(!d||!d.connected)return;try{await post('/api/s3xy/device/handshake?id='+d.id);;setTimeout(fetchS3,150)}catch(e){}};
@@ -2296,6 +2342,7 @@ setInterval(()=>{if(universalBootReady){pollTick(false);renderHeartbeatSnapshot(
     q('highlandTurnStep')?.classList.toggle('show',highlandBody);
     const ready=!!p&&!!t&&(!highlandBody||(pendingTurn===1||pendingTurn===2));q('saveProfileBtn').disabled=!ready||!profileStatusReady||!!profileStatus?.nvsError||profileReadBusy||profileSaveBusy||profileSaveUncertain||profileRebootPending;
     q('confirmProfileSave').disabled=q('saveProfileBtn').disabled;
+    q('setupLang').disabled=profileSaveBusy||profileRebootPending;
     [...choices,...topologyChoices,...turnChoices].forEach(b=>b.disabled=profileSaveBusy);
   }
   function enterSetup(change=false,preserve=false){
@@ -2303,9 +2350,9 @@ setInterval(()=>{if(universalBootReady){pollTick(false);renderHeartbeatSnapshot(
     if(change&&profileStatus?.profile){
       pendingProfile=Number(profileStatus.profile);pendingTopology=Number(profileStatus.topology)||((pendingProfile===1||pendingProfile===6)?1:2);pendingTurn=Number(profileStatus.turn)||0;
     }else if(!preserve){pendingProfile=0;pendingTopology=0;pendingTurn=0}
-    q('setupEyebrow').textContent=change?'FIRMWARE PROFILE':'FIRST BOOT';q('setupTitle').textContent=change?"更改车辆配置。":"请选择车辆。";
+    q('setupEyebrow').textContent=change?'车辆配置':'首次启动';q('setupTitle').textContent=change?"更改车辆配置。":"请选择车辆。";
     q('setupSub').textContent=change?"车辆配置更改仅在下次启动时生效。提交新配置并重启 T-2CAN 前，CAN 发送会被阻止。":"请选择准确的车型，然后选择实际连接到 T-2CAN 的 CAN 拓扑。";
-    q('setupModeLabel').textContent=change?'PROFILE CHANGE':'PROFILE SETUP MODE';q('cancelProfileChangeBtn').style.display=change?'block':'none';
+    q('setupModeLabel').textContent=change?'更改配置':'配置模式';q('cancelProfileChangeBtn').style.display=change?'block':'none';
     document.body.classList.add('setup-active');setupMessage(profileStatus?.nvsError?"NVS 存储不可用，无法保存车辆配置。请使用“恢复出厂设置”进行恢复；此操作会清除所有设置和 BLE 配对信息。":profileSaveUncertain?"无法确认保存结果。请重新连接 T-2CAN Wi-Fi，并在重试前使用“检查状态”。控制器可能已在重启。":'',profileSaveUncertain&&!profileStatus?.nvsError);setupUpdate();window.scrollTo(0,0);
   }
   function applyProfile(s){

@@ -7,6 +7,10 @@ Firmware personnalisé open source (GPL-3.0) pour **LilyGO T-2CAN / Tesla-2CAN V
 >
 > 🔐 **Mot de passe par défaut** : `12345678` (Wi-Fi et authentification BLE). **Modifiez-le dès la première utilisation.**
 
+## Interface en anglais et en chinois · v1.1.0-rc.1
+
+La [version candidate](docs/v1.1.0-rc.1.md) affiche l’anglais par défaut pour les navigateurs en français. Choisissez **Settings → Language** pour changer de langue. La page de santé de la batterie suit ce choix. La [console Bluefy](web/T2CAN-BLE-Bluefy.html) mémorise sa langue séparément. Les téléchargements v1.0.0 ci-dessous conservent l’interface chinoise.
+
 ## Télécharger le firmware
 
 La [version v1.0.0](https://github.com/szkeyang/tesla-2can-firmware-oss/releases/tag/v1.0.0) est destinée aux cartes **LilyGO T-2CAN standard / Tesla-2CAN V2** avec ESP32-S3, 16 Mo de mémoire flash et MCP2515. Les cartes T-2CAN-FD (MCP2518) et 3CAN sont incompatibles. Le tableau de bord affiche la version amont `v3.30.3`.

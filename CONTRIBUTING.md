@@ -5,7 +5,7 @@
 ## 提交改动
 
 1. Fork 仓库，从最新的 `main` 创建工作分支。每个 PR 集中解决一个问题。
-2. 修改固件时补充相应的回归测试。修改设备网页时编辑根目录的 `dashboard_source.html`，安装 `tools/requirements-dashboard.txt` 中的依赖后运行 `python3 tools/build_dashboard.py`，检查生成的 `index_html.h`。
+2. 修改固件时补充相应的回归测试。修改设备网页时编辑根目录的 `dashboard_source.html`，在 [英文词表](tools/dashboard.en.json) 同步更新设备网页和电池健康页的译文。安装 `tools/requirements-dashboard.txt` 中的依赖后运行 `python3 tools/build_dashboard.py`，检查生成的 `index_html.h`，再运行 `python3 tests/test_international_ui.py`。Bluefy 控制台的双语文案随独立 HTML 文件维护。
 3. 向 `main` 提交 Pull Request，说明改动目的、影响的板卡、验证步骤和结果。界面改动可附脱敏截图。
 4. 等待 [GitHub Actions](.github/workflows/build.yml) 中的 `host-tests` 和 `build` 均通过。前者运行选定的 C++ 和 Python 测试，后者编译 ESP32-S3 固件。
 

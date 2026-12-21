@@ -226,6 +226,8 @@ static const char BMS_PAGE_HTML[] PROGMEM = R"HTML(<!doctype html>
 .row:last-child{border-bottom:none}
 select{background:#12151c;color:var(--fg);border:1px solid var(--line);border-radius:8px;padding:6px 8px;font-size:13px}
 .note{font-size:12px;color:var(--sub);line-height:1.5;margin-top:6px}
+.top{gap:8px;flex-wrap:wrap}.row{gap:8px;flex-wrap:wrap}select{max-width:100%}
+.grid{grid-template-columns:repeat(2,minmax(0,1fr))}.kv{overflow-wrap:anywhere}
 </style>
 </head>
 <body>
