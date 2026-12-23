@@ -30,7 +30,7 @@ Verify the download with [SHA-256 checksums](https://github.com/szkeyang/tesla-2
    - `0x3B3` carries both the glovebox request (bit 0) and steering wheel heat request (bit 33). Manual levels only follow live frames. AUTO follows a qualifying frame immediately. While it is less than 500 ms old, each shared 200 ms tick submits eligible frames in the order `0x7FF mux2`, `0x294`, `0x3B3`. A live follow in the same millisecond skips the duplicate `0x3B3` refresh. A glovebox, trunk or alarm request, wrong frame length, an already enabled request or a mode change invalidates the previous template.
    - Window, tailgate close and light flash requests on `0x294`, and momentary actions such as lock, unlock and trunk requests on `0x273`, invalidate the corresponding heater template. No follow-up, keepalive or mode change can reuse it before a fresh idle frame arrives.
    - `0x343 VCRIGHT_status` reports target duty cycle (`0–100%`) and `0x243 mux3` reports heater level. Neither measures wheel temperature.
-   - The steering wheel defaults to **AUTO** on boot and the rear seats default to **STOCK**. The vehicle regulates automatic heat based on cabin temperature.
+   - On first boot (or after factory / NVS reset), both steering wheel and rear seat heating default to **STOCK**. Only steering wheel **AUTO** is persisted in NVS (`features/swHeatMode`, written only when entering or leaving AUTO) and restored after reboot; all other steering wheel modes (`STOCK / OFF / LOW / HIGH`) and rear seats revert to **STOCK** on reboot. The vehicle regulates automatic heat based on cabin temperature.
 
 ## Build & CI
 
