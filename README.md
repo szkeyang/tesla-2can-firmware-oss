@@ -7,16 +7,27 @@
 >
 > 🔐 **默认密码提醒**：设备默认 Wi-Fi 密码与纯蓝牙鉴权口令均为 `12345678`。**首次使用后请务必在网页端修改 Wi-Fi 密码**（修改后蓝牙鉴权口令会自动同步）。
 
-## 固件下载
+## 固件下载与版本对比
 
-本项目最新版 [v1.0.1](https://github.com/szkeyang/tesla-2can-firmware-oss/releases/tag/v1.0.1) 适用于 **LilyGO T-2CAN 普通版 / Tesla-2CAN V2**（ESP32-S3、16 MB Flash、MCP2515）。T-2CAN-FD（MCP2518）和 3CAN 板不兼容。设备界面沿用上游版本号 `v3.30.3`。
+以下两个正式版均适用于 **LilyGO T-2CAN 普通版 / Tesla-2CAN V2**（ESP32-S3、16 MB Flash、MCP2515），且均包含 R3 手套箱防连响与车身动作避让修复。T-2CAN-FD（MCP2518）和 3CAN 板不兼容。设备界面沿用上游版本号 `v3.30.3`。
 
-| 使用场景 | 直接下载 | 使用方式 |
-|---|---|---|
-| 新板首次安装或恢复 | [完整线刷包（16 MiB）](https://github.com/szkeyang/tesla-2can-firmware-oss/releases/download/v1.0.1/tesla-2can-v2-fullflash-16MB.bin) | 通过 USB 从地址 `0x0` 写入整片镜像，会覆盖原有设置和配对记录。 |
-| 已安装本项目固件且分区兼容 | [网页 OTA 升级包（1.54 MiB）](https://github.com/szkeyang/tesla-2can-firmware-oss/releases/download/v1.0.1/tesla-2can-v2-ota.bin) | 在设备网页的「固件更新」中上传 OTA 文件。请勿上传整片镜像。 |
+### 两个版本的区别
 
-下载后可用 [SHA-256 校验文件](https://github.com/szkeyang/tesla-2can-firmware-oss/releases/download/v1.0.1/SHA256SUMS.txt) 核对文件。首次安装请先断开车辆 CAN，完成台架检查后再按[快速上手](#硬件与快速上手)配置设备。
+| 版本 | 上电默认行为 | 断电/重启记忆 | 适用人群 |
+|---|---|---|---|
+| **[v1.0.2（最新推荐）](https://github.com/szkeyang/tesla-2can-firmware-oss/releases/tag/v1.0.2)** | 首次上电默认 **「跟随原厂」** | **仅记忆方向盘「自动」档**；开启自动后重启保持自动，切回原厂 / 关 / 1 档 / 2 档则重启恢复原厂（后排始终重启回原厂） | 日常使用首选：不想刚装上就自动干预，需要时开一次「自动」即可长期保持，手动高档不怕忘关 |
+| **[v1.0.1（默认自动版）](https://github.com/szkeyang/tesla-2can-firmware-oss/releases/tag/v1.0.1)** | 每次上电固定默认 **「自动」** | **不写 NVS、不记忆**；无论之前切到什么档位，断电/重启后方向盘一律恢复「自动」（后排默认原厂） | 希望完全免配置、每次通电都固定自动开启方向盘加热的用户 |
+
+### 直接下载
+
+| 版本 | 完整线刷包（16 MiB，新板首次安装 / 恢复） | 网页 OTA 升级包（1.54 MiB，分区兼容升级） | SHA-256 校验 |
+|---|---|---|---|
+| **v1.0.2（最新）** | [v1.0.2 完整线刷包](https://github.com/szkeyang/tesla-2can-firmware-oss/releases/download/v1.0.2/tesla-2can-v2-fullflash-16MB.bin) | [v1.0.2 网页 OTA 包](https://github.com/szkeyang/tesla-2can-firmware-oss/releases/download/v1.0.2/tesla-2can-v2-ota.bin) | [v1.0.2 SHA256SUMS](https://github.com/szkeyang/tesla-2can-firmware-oss/releases/download/v1.0.2/SHA256SUMS.txt) |
+| **v1.0.1** | [v1.0.1 完整线刷包](https://github.com/szkeyang/tesla-2can-firmware-oss/releases/download/v1.0.1/tesla-2can-v2-fullflash-16MB.bin) | [v1.0.1 网页 OTA 包](https://github.com/szkeyang/tesla-2can-firmware-oss/releases/download/v1.0.1/tesla-2can-v2-ota.bin) | [v1.0.1 SHA256SUMS](https://github.com/szkeyang/tesla-2can-firmware-oss/releases/download/v1.0.1/SHA256SUMS.txt) |
+
+- **完整线刷包**：通过 USB 从地址 `0x0` 写入整片镜像，会覆盖原有设置和配对记录。
+- **网页 OTA 包**：在设备网页的「固件更新」中上传，保留现有 Wi-Fi、车型和蓝牙配置（`v1.0.1` 与 `v1.0.2` 分区兼容，可互刷 OTA；请勿在网页上传 16 MiB 整片镜像）。
+- 首次安装请先断开车辆 CAN，核对 SHA-256 并完成台架检查后再按[快速上手](#硬件与快速上手)配置设备。
 
 ## 主要功能
 

@@ -7,16 +7,27 @@ Open-source custom firmware (GPL-3.0) for **LilyGO T-2CAN / Tesla-2CAN V2 (ESP32
 >
 > 🔐 **Default Password**: The default Wi-Fi password and BLE authentication passphrase is `12345678`. **Change the Wi-Fi password immediately after first setup** (BLE auth automatically syncs with it).
 
-## Firmware downloads
+## Firmware downloads & version comparison
 
-[Release v1.0.1](https://github.com/szkeyang/tesla-2can-firmware-oss/releases/tag/v1.0.1) targets **LilyGO T-2CAN (standard) / Tesla-2CAN V2** with an ESP32-S3, 16 MB flash and MCP2515. T-2CAN-FD (MCP2518) and 3CAN boards are incompatible. The dashboard displays the upstream version `v3.30.3`.
+Both releases target **LilyGO T-2CAN (standard) / Tesla-2CAN V2** with an ESP32-S3, 16 MB flash and MCP2515, and include the R3 glovebox/body-action protection fix. T-2CAN-FD (MCP2518) and 3CAN boards are incompatible. The dashboard displays the upstream version `v3.30.3`.
 
-| Use case | Direct download | Installation |
-|---|---|---|
-| First installation or recovery | [Full flash image (16 MiB)](https://github.com/szkeyang/tesla-2can-firmware-oss/releases/download/v1.0.1/tesla-2can-v2-fullflash-16MB.bin) | Write the image over USB at `0x0`. This overwrites existing settings and pairings. |
-| Updating this firmware with a compatible partition layout | [Web OTA image (1.54 MiB)](https://github.com/szkeyang/tesla-2can-firmware-oss/releases/download/v1.0.1/tesla-2can-v2-ota.bin) | Upload only the OTA file in the dashboard's firmware update panel. |
+### Differences between v1.0.2 and v1.0.1
 
-Verify the download with [SHA-256 checksums](https://github.com/szkeyang/tesla-2can-firmware-oss/releases/download/v1.0.1/SHA256SUMS.txt). For the first installation, disconnect the vehicle CAN buses and test on the bench.
+| Release | First-boot default | Persistence across reboots | Recommended for |
+|---|---|---|---|
+| **[v1.0.2 (Latest / Recommended)](https://github.com/szkeyang/tesla-2can-firmware-oss/releases/tag/v1.0.2)** | **STOCK** | **Persists steering wheel `AUTO` only** in NVS (`features/swHeatMode`); selecting `STOCK / OFF / LOW / HIGH` clears AUTO memory so reboots return to **STOCK** (rear seats always boot to **STOCK**) | Everyday use: starts passive until you enable `AUTO` once, remembers `AUTO` across power cycles, and never leaves manual `LOW / HIGH` stuck on |
+| **[v1.0.1 (Always-AUTO on boot)](https://github.com/szkeyang/tesla-2can-firmware-oss/releases/tag/v1.0.1)** | **AUTO** | **No NVS persistence**; every reboot resets steering wheel heating back to **AUTO** (rear seats boot to **STOCK**) | Users who want zero-config always-AUTO steering wheel heating on every power-up |
+
+### Direct downloads
+
+| Release | Full flash (16 MiB, first install / recovery) | Web OTA (1.54 MiB, compatible layout) | Checksums |
+|---|---|---|---|
+| **v1.0.2 (Latest)** | [v1.0.2 Full flash](https://github.com/szkeyang/tesla-2can-firmware-oss/releases/download/v1.0.2/tesla-2can-v2-fullflash-16MB.bin) | [v1.0.2 Web OTA](https://github.com/szkeyang/tesla-2can-firmware-oss/releases/download/v1.0.2/tesla-2can-v2-ota.bin) | [v1.0.2 SHA256SUMS](https://github.com/szkeyang/tesla-2can-firmware-oss/releases/download/v1.0.2/SHA256SUMS.txt) |
+| **v1.0.1** | [v1.0.1 Full flash](https://github.com/szkeyang/tesla-2can-firmware-oss/releases/download/v1.0.1/tesla-2can-v2-fullflash-16MB.bin) | [v1.0.1 Web OTA](https://github.com/szkeyang/tesla-2can-firmware-oss/releases/download/v1.0.1/tesla-2can-v2-ota.bin) | [v1.0.1 SHA256SUMS](https://github.com/szkeyang/tesla-2can-firmware-oss/releases/download/v1.0.1/SHA256SUMS.txt) |
+
+- **Full flash image**: Write over USB at `0x0`; overwrites existing settings and pairings.
+- **Web OTA image**: Upload only the OTA file in the dashboard's firmware update panel (`v1.0.1` and `v1.0.2` share the same partition layout and can OTA-upgrade directly).
+- Verify downloads with the SHA-256 checksum file. For first installation, disconnect the vehicle CAN buses and test on the bench.
 
 ## Features
 
