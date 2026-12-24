@@ -73,7 +73,7 @@
 - Write (RX)：`6e400002-b5a3-f393-e0a9-e50e24dcca9e`
 - Notify (TX)：`6e400003-b5a3-f393-e0a9-e50e24dcca9e`（无 READ，需订阅 Notify 并按 `\n` 重组）
 - 认证流程：发送 `HELLO` → 收到 `{"auth":0,"nonce":"..."}` → 发送 `AUTH=<sha256_hex(nonce + ":" + password)>`（Android 请先调用 `setBLEMTU(256)`）。
-- 常用指令：`STATUS`、`SWHEAT=0..4`、`RSEAT=<L|C|R|ALL>:<S|0|1|2|3>`、`ALC=0|1`、`BLINK=0|1`、`TLSSC=0|1`、`HW3=0|1`、`RESTORE=0|1`、`WIFI_ONCE`、`WIFI`、`REBOOT`。
+- 常用指令：`STATUS`、`SWHEAT=0..4`、`RSEAT=<L|C|R|ALL>:<S|0|1|2|3>`、`PREHEAT=0|1`、`PREHEAT_TGT=20..50`、`ALC=0|1`、`BLINK=0|1`、`TLSSC=0|1`、`HW3=0|1`、`RESTORE=0|1`、`WIFI_ONCE`、`WIFI`、`REBOOT`。
 
 ## 致谢与授权
 
