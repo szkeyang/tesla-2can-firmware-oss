@@ -54,7 +54,15 @@ struct twai_message_t {
 };
 namespace MCP2515 { enum ERROR { ERROR_OK, ERROR_FAIL }; }
 using esp_err_t = int;
-constexpr int ESP_OK = 0, CAN_TX_FRESH_VH = 1;
+constexpr int ESP_OK = 0, ESP_FAIL = -1, CAN_TX_FRESH_VH = 1;
+
+static bool mockBusHealthy = true;
+static bool mockMcpBarrierAllows = true;
+static bool mockHwSendOk = true;
+#define CABIN_HEAT_CUSTOM_BUS_HEALTH_GATE 1
+static inline bool cabinHeatBusTxHealthy(bool /*busB*/, uint32_t /*now*/) {
+  return mockBusHealthy;
+}
 
 static unsigned ctrl2Tx, levelTx, configTx, rearTx;
 static uint8_t lastCtrl2[8], lastLevel;
@@ -82,12 +90,21 @@ static void recordTx(uint32_t id, const uint8_t *data) {
 }
 bool canTxMcpSend(can_frame *f, uint32_t, MCP2515::ERROR &err, void *) {
   assert(!busB && f->can_dlc == 8);
+  if (!mockMcpBarrierAllows) {
+    err = MCP2515::ERROR_FAIL;
+    return false; // software barrier rejection (e.g. FRESH_MASK / EPOCH_MISMATCH)
+  }
+  if (!mockHwSendOk) {
+    err = MCP2515::ERROR_FAIL;
+    return true; // attempted on SPI hardware, failed on bus
+  }
   recordTx(f->can_id, f->data);
   err = MCP2515::ERROR_OK;
   return true;
 }
 esp_err_t canTxTwaiTransmitWithMask(twai_message_t *f, uint32_t, int) {
   assert(busB && f->data_length_code == 8);
+  if (!mockHwSendOk) return ESP_FAIL;
   recordTx(f->identifier, f->data);
   return ESP_OK;
 }
@@ -124,6 +141,10 @@ static void service(uint32_t ms) {
 
 static void resetHeaters(uint8_t initialSteerMode = SWHEAT_MODE_AUTO) {
   heatSupported = true;
+  mockBusHealthy = true;
+  mockMcpBarrierAllows = true;
+  mockHwSendOk = true;
+  mcpTxOk = mcpTxFail = mcpTxFailConsecutive = 0;
   mockNvsHasSaved = false;
   mockNvsSavedMode = SWHEAT_MODE_STOCK;
   mockNvsWriteCount = 0;
@@ -493,11 +514,120 @@ static bool exerciseCachedId(bool rear, uint8_t byte, uint8_t mask) {
   return true;
 }
 
+static void exerciseFieldForensicsRegressions() {
+  const can_frame gtw = {0x7FF, 8, {0x02, 0x53, 0x16, 0x2C, 0x8C, 0x51, 0xA0, 0x90}};
+  const can_frame lvl = {0x294, 8, {0x14, 0xC1, 0x40, 0, 0x40}};
+  const can_frame c2  = {0x3B3, 8, {0x80, 0x80, 0x05, 0x30, 0x80, 0, 0xA8, 0x81}};
+  const can_frame rsh = {0x273, 8, {0x80, 1, 0, 0, 0x64, 0x25, 0x30, 1}};
+
+  // 1) Exact field forensics repro (CAN A): persisted AUTO boots while CAN B is
+  //    not fresh yet (FRESH_MASK -> canTxMcpSend returns attempted=false).
+  //    Software barrier rejections MUST NEVER increment mcpTxFail or
+  //    mcpTxFailConsecutive (which previously hit >5 at 2000 ms -> fake Bus-Off).
+  if (!busB) {
+    resetHeaters(SWHEAT_MODE_STOCK);
+    mockNvsHasSaved = true;
+    mockNvsSavedMode = SWHEAT_MODE_AUTO;
+    steeringWheelHeatLoadFromNvs();
+    assert(rearSeatHeatSetZoneMode(RSEAT_ZONE_LEFT, RSEAT_MODE_L2));
+    mockMcpBarrierAllows = false;
+    nowMs = 288;
+    receive(gtw);
+    receive(lvl);
+    receive(c2);
+    receive(rsh);
+    for (uint32_t t = 288; t <= 2488; t += 200) {
+      service(t);
+    }
+    assert(mcpTxFail == 0 && mcpTxFailConsecutive == 0);
+    assert(swHeatState.txFail == 0 && swHeatState.cfg7ffTxFail == 0 && swHeatState.cfg3b3TxFail == 0);
+    assert(rearSeatHeatState.txFail == 0);
+    assert(swHeatState.blockedCount > 0 && rearSeatHeatState.blockedCount > 0);
+    mockMcpBarrierAllows = true;
+  }
+
+  // 2) Startup 3 s settle / EFLG physical error gate: while bus is settling or
+  //    reporting EFLG warnings, passive observation works but ZERO frames are
+  //    transmitted, and any pending 0x3B3 auto-refresh is cancelled.
+  resetHeaters(SWHEAT_MODE_AUTO);
+  assert(rearSeatHeatSetZoneMode(RSEAT_ZONE_RIGHT, RSEAT_MODE_L1));
+  mockBusHealthy = false;
+  nowMs = 288;
+  receive(gtw);
+  receive(lvl);
+  receive(c2);
+  receive(rsh);
+  service(488);
+  service(688);
+  assert(configTx == 0 && levelTx == 0 && ctrl2Tx == 0 && rearTx == 0);
+  assert(mcpTxFail == 0 && mcpTxFailConsecutive == 0);
+  assert(swHeatState.gtwMux2Valid && swHeatState.stockValid && rearSeatHeatState.safeTemplateValid);
+  const String settleJson = steeringWheelHeatStatusJson();
+  assert(settleJson.find("\"state\":\"BUS_SETTLE_OR_BACKOFF\"") != std::string::npos);
+  assert(settleJson.find("\"busHealthy\":false") != std::string::npos);
+
+  // Stock frames continue arriving passively during the 3 s settle window (still 0 TX).
+  nowMs = 2800;
+  receive(lvl);
+  receive(rsh);
+  assert(configTx == 0 && levelTx == 0 && ctrl2Tx == 0 && rearTx == 0);
+
+  // Once 3 s dual-bus settle completes, keepalive & RX follow resume cleanly.
+  mockBusHealthy = true;
+  service(3300);
+  assert(configTx == 1 && levelTx == 1 && rearTx == 1);
+  nowMs = 3350;
+  receive(c2);
+  assert(ctrl2Tx == 1 && swHeatState.autoRefresh.valid);
+  // Sudden EFLG error between ticks immediately cancels pending 0x3B3 refresh.
+  mockBusHealthy = false;
+  service(3550);
+  assert(ctrl2Tx == 1 && !swHeatState.autoRefresh.valid);
+  mockBusHealthy = true;
+  service(3750);
+  assert(ctrl2Tx == 1); // stays cancelled until a fresh clean 0x3B3 arrives
+
+  // 3) Hardware TX error 1.5 s backoff: a real hardware failure on 0x7FF at
+  //    t=5000 immediately aborts 0x294/0x3B3/0x273 on the same tick and backs
+  //    off through t=6400 so mcpTxFailConsecutive stays at 1 (never pounding >5
+  //    into Bus-Off), then cleanly recovers at t=6600 (>= 5000 + 1500 ms).
+  resetHeaters(SWHEAT_MODE_AUTO);
+  assert(rearSeatHeatSetZoneMode(RSEAT_ZONE_LEFT, RSEAT_MODE_L3));
+  nowMs = 4900;
+  receive(gtw);
+  receive(lvl);
+  receive(c2);
+  receive(rsh);
+  const unsigned baseCfg = configTx, baseLvl = levelTx, baseC2 = ctrl2Tx, baseRear = rearTx;
+  mockHwSendOk = false;
+  service(5000);
+  if (!busB) {
+    assert(mcpTxFail == 1 && mcpTxFailConsecutive == 1);
+  }
+  assert(swHeatState.cfg7ffTxFail == 1 && swHeatState.txFail == 0 && swHeatState.cfg3b3TxFail == 0);
+  assert(rearSeatHeatState.txFail == 0);
+  for (uint32_t t = 5200; t <= 6400; t += 200) {
+    service(t);
+  }
+  if (!busB) {
+    assert(mcpTxFail == 1 && mcpTxFailConsecutive == 1);
+  }
+  // Bus recovers after 1500 ms cooldown -> resumes cleanly & clears consecutive count.
+  mockHwSendOk = true;
+  service(6600);
+  assert(configTx == baseCfg + 1 && levelTx == baseLvl + 1 && rearTx == baseRear + 1);
+  assert(ctrl2Tx == baseC2); // 0x3B3 refresh remained safely cancelled until next live 0x3B3
+  if (!busB) {
+    assert(mcpTxFailConsecutive == 0);
+  }
+}
+
 int main() {
   bool ok = true;
   for (bool b : {false, true}) {
     busB = b;
     exerciseBootAndPersistence();
+    exerciseFieldForensicsRegressions();
     resetHeaters();
     service(1000);
     receive({0x1F9, 8, {}}); // four individual door requests belong to VCSEC

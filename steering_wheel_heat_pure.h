@@ -30,6 +30,9 @@ static constexpr uint8_t  STEERING_WHEEL_HEAT_DLC = 8u;
 static constexpr uint32_t STEERING_WHEEL_HEAT_STOCK_TIMEOUT_MS = 3000u;
 static constexpr uint32_t CABIN_HEAT_GTW_TIMEOUT_MS = 5000u;
 static constexpr uint32_t CABIN_HEAT_KEEPALIVE_PERIOD_MS = 200u;
+static constexpr uint32_t CABIN_HEAT_STARTUP_SETTLE_MS = 3000u;
+static constexpr uint32_t CABIN_HEAT_TX_FAIL_BACKOFF_MS = 1500u;
+static constexpr uint8_t  CABIN_HEAT_MCP_ERR_BACKOFF_MASK = 0x3Fu; // EWARN|RXWAR|TXWAR|RXEP|TXEP|TXBO
 
 static constexpr uint8_t STEERING_WHEEL_HEAT_BYTE1_MASK = 0x0Eu;
 static constexpr uint8_t STEERING_WHEEL_HEAT_BYTE1_PRESERVE_MASK = 0xF1u;
@@ -268,5 +271,36 @@ static inline bool vcRightDecode243SteerHeatPure(
     const uint8_t data[8], uint8_t &statusOut) {
   if ((data[0] & 0x0Fu) != 3u) return false;
   statusOut = (uint8_t)(data[3] & 0x03u);
+  return true;
+}
+
+// Hardware TX-failure backoff cooldown (> 1 Hz status poll) so transient bus
+// disturbance pauses heater TX instead of hammering MCP2515/TWAI into Bus-Off,
+// while automatically allowing a clean retry once the cooldown expires.
+static inline bool cabinHeatHwTxCooldownActivePure(
+    bool hasHwTxFail, uint32_t lastHwTxFailMs, uint32_t nowMs) {
+  if (!hasHwTxFail) return false;
+  return (uint32_t)(nowMs - lastHwTxFailMs) < CABIN_HEAT_TX_FAIL_BACKOFF_MS;
+}
+
+// Dual-bus startup/wake settle & physical error gate for cabin heat TX:
+// - Requires both CAN buses fresh (freshMask == 0x03) and continuously active
+//   for >= CABIN_HEAT_STARTUP_SETTLE_MS (3 s) so HV contactor closure and ECU
+//   wake handshakes finish before any heater frame is sent.
+// - Immediately pauses TX if the active controller reports any physical error
+//   warning / error-passive / bus-off flags (MCP2515 EFLG & 0x3F != 0 or TWAI
+//   error-passive).
+static inline bool cabinHeatBusTxHealthyPure(
+    bool controllerReady, uint8_t freshMask, uint32_t bothActiveSinceMs,
+    uint8_t controllerErrorFlags, bool controllerBusOffOrErrPassive,
+    uint32_t nowMs) {
+  if (!controllerReady || controllerBusOffOrErrPassive) return false;
+  if ((freshMask & 0x03u) != 0x03u || bothActiveSinceMs == 0u) return false;
+  if ((uint32_t)(nowMs - bothActiveSinceMs) < CABIN_HEAT_STARTUP_SETTLE_MS) {
+    return false;
+  }
+  if ((controllerErrorFlags & CABIN_HEAT_MCP_ERR_BACKOFF_MASK) != 0u) {
+    return false;
+  }
   return true;
 }

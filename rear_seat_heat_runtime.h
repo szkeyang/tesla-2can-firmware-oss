@@ -92,7 +92,8 @@ static inline bool rearSeatHeatSetZoneMode(uint8_t zone, uint8_t mode) {
 
 static inline void rearSeatHeatTransmitCanA(
     const uint8_t payload[8], uint32_t txEpoch, bool isImmediate) {
-  if (canUsbPassive() || canTxAdministrativeHold || otaInProgress) {
+  const uint32_t nowGate = (uint32_t)millis();
+  if (!cabinHeatTxAllowed(false, nowGate)) {
     portENTER_CRITICAL(&rearSeatHeatMux);
     rearSeatHeatState.blockedCount++;
     portEXIT_CRITICAL(&rearSeatHeatMux);
@@ -108,8 +109,12 @@ static inline void rearSeatHeatTransmitCanA(
   const bool ok = attempted && (mcpErr == MCP2515::ERROR_OK);
   const uint32_t now = (uint32_t)millis();
 
+  if (attempted) cabinHeatRecordHwTxResult(false, ok, now);
+
   portENTER_CRITICAL(&rearSeatHeatMux);
-  if (ok) {
+  if (!attempted) {
+    rearSeatHeatState.blockedCount++;
+  } else if (ok) {
     rearSeatHeatState.txOk++;
     if (isImmediate) rearSeatHeatState.immediateTxOk++;
     else rearSeatHeatState.followTxOk++;
@@ -128,7 +133,8 @@ static inline void rearSeatHeatTransmitCanA(
 
 static inline void rearSeatHeatTransmitCanB(
     const uint8_t payload[8], uint32_t txEpoch, bool isImmediate) {
-  if (canUsbPassive() || canTxAdministrativeHold || otaInProgress) {
+  const uint32_t nowGate = (uint32_t)millis();
+  if (!cabinHeatTxAllowed(true, nowGate)) {
     portENTER_CRITICAL(&rearSeatHeatMux);
     rearSeatHeatState.blockedCount++;
     portEXIT_CRITICAL(&rearSeatHeatMux);
@@ -143,6 +149,8 @@ static inline void rearSeatHeatTransmitCanB(
   const esp_err_t err = canTxTwaiTransmitWithMask(&out, txEpoch, CAN_TX_FRESH_VH);
   const bool ok = (err == ESP_OK);
   const uint32_t now = (uint32_t)millis();
+
+  cabinHeatRecordHwTxResult(true, ok, now);
 
   portENTER_CRITICAL(&rearSeatHeatMux);
   if (ok) {
@@ -276,7 +284,7 @@ static inline void rearSeatHeatServiceCanA() {
     }
   }
 
-  if (doKeepalive && !canUsbPassive() && !canTxAdministrativeHold && !otaInProgress &&
+  if (doKeepalive && cabinHeatTxAllowed(false, now) &&
       rearSeatHeatStockFreshPure(safeValid, lastSafeMs, now)) {
     uint8_t outData[8] = {};
     if (rearSeatHeatPrepareFollowFramePure(cur, cached, 8u, outData)) {
@@ -325,7 +333,7 @@ static inline void rearSeatHeatServiceCanB() {
     }
   }
 
-  if (doKeepalive && !canUsbPassive() && !canTxAdministrativeHold && !otaInProgress &&
+  if (doKeepalive && cabinHeatTxAllowed(true, now) &&
       rearSeatHeatStockFreshPure(safeValid, lastSafeMs, now)) {
     uint8_t outData[8] = {};
     if (rearSeatHeatPrepareFollowFramePure(cur, cached, 8u, outData)) {
