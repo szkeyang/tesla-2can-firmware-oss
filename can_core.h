@@ -763,7 +763,7 @@ static constexpr uint32_t RECOVERY_BUS_FRESH_MS = 3000;
 static constexpr uint32_t RECOVERY_SLEEP_QUIET_MS = 5000;
 
 #define CABIN_HEAT_CUSTOM_BUS_HEALTH_GATE 1
-static inline bool cabinHeatBusTxHealthy(bool busB, uint32_t now) {
+static inline CabinHeatBusHealthPure cabinHeatEvaluateBusHealth(bool busB, uint32_t now) {
   const uint8_t freshMask = __atomic_load_n(&canTxFreshMaskFast, __ATOMIC_ACQUIRE);
   const uint32_t lastA = lastCanAFrameMs;
   const uint32_t lastB = lastCanBFrameMs;
@@ -773,16 +773,16 @@ static inline bool cabinHeatBusTxHealthy(bool busB, uint32_t now) {
       lastA != 0u && (uint32_t)(now - lastA) <= RECOVERY_BUS_FRESH_MS &&
       lastB != 0u && (uint32_t)(now - lastB) <= RECOVERY_BUS_FRESH_MS &&
       sinceA != 0u && sinceB != 0u;
-  if (!busesLive) return false;
+  if (!busesLive) return CABIN_HEAT_BUS_BLOCKED;
   // Require BOTH buses to have been continuously active for >= 3 s (use later wake timestamp).
   const uint32_t laterWakeMs =
       ((uint32_t)(now - sinceA) <= (uint32_t)(now - sinceB)) ? sinceA : sinceB;
 
   if (!busB) {
     const uint8_t eflg = mcpLastErrorFlags;
-    const bool busOffOrPassive = (mcpState == 2u) || ((eflg & 0x38u) != 0u);
-    return cabinHeatBusTxHealthyPure(
-        mcpReady, freshMask, laterWakeMs, eflg, busOffOrPassive, now);
+    const bool busOff = (mcpState == 2u) || ((eflg & 0x20u) != 0u);
+    return cabinHeatEvaluateBusHealthPure(
+        mcpReady, freshMask, laterWakeMs, eflg, busOff, now);
   }
   bool twaiErrRecent = false;
   portENTER_CRITICAL(&canRecoveryMux);
@@ -791,8 +791,9 @@ static inline bool cabinHeatBusTxHealthy(bool busB, uint32_t now) {
     twaiErrRecent = true;
   }
   portEXIT_CRITICAL(&canRecoveryMux);
-  return cabinHeatBusTxHealthyPure(
-      twaiReady, freshMask, laterWakeMs, 0u, twaiErrRecent, now);
+  const uint8_t synthFlags = twaiErrRecent ? CABIN_HEAT_MCP_ERR_TX_DEGRADED_MASK : 0u;
+  return cabinHeatEvaluateBusHealthPure(
+      twaiReady, freshMask, laterWakeMs, synthFlags, false, now);
 }
 static constexpr uint32_t RECOVERY_WAKE_ACQUIRE_MS = 5000;
 static constexpr uint32_t RECOVERY_ONE_BUS_STALE_MS = 4000;

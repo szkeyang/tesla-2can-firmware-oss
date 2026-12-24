@@ -187,7 +187,7 @@ int main() {
   assert(steeringWheelHeatResolveBootModePure(true, SWHEAT_MODE_AUTO, false) == SWHEAT_MODE_STOCK);
   assert(steeringWheelHeatResolveBootModePure(true, SWHEAT_MODE_HIGH, false) == SWHEAT_MODE_STOCK);
 
-  // 11. Startup/wake 3 s dual-bus settle & physical error backoff gates
+  // 11. Startup/wake 3 s dual-bus settle & 3-tier self-healing error gates
   assert(!cabinHeatBusTxHealthyPure(false, 0x03u, 1000u, 0x00u, false, 5000u));
   assert(!cabinHeatBusTxHealthyPure(true, 0x00u, 1000u, 0x00u, false, 5000u));
   assert(!cabinHeatBusTxHealthyPure(true, 0x01u, 1000u, 0x00u, false, 5000u)); // CAN A only (FRESH_MASK scenario)
@@ -199,13 +199,23 @@ int main() {
   // uint32_t millis() wraparound across 3000 ms settle window
   assert(!cabinHeatBusTxHealthyPure(true, 0x03u, 0xFFFFF800u, 0x00u, false, 0x000003B7u));
   assert(cabinHeatBusTxHealthyPure(true, 0x03u, 0xFFFFF800u, 0x00u, false, 0x000003B8u));
-  // Any physical MCP2515 EFLG warning/passive/bus-off bit (mask 0x3F, including 0x0B from field forensics) blocks TX
-  const uint8_t errBits[] = {0x01u, 0x02u, 0x04u, 0x08u, 0x10u, 0x20u, 0x0Bu, 0x14u};
-  for (uint8_t bit : errBits) {
+
+  // Hard block on RXWAR/RXEP/TXBO (mask 0x2A, including 0x0B from morning black-box)
+  const uint8_t hardBlockBits[] = {0x02u, 0x08u, 0x20u, 0x0Bu, 0x25u};
+  for (uint8_t bit : hardBlockBits) {
+    assert(cabinHeatEvaluateBusHealthPure(true, 0x03u, 1000u, bit, false, 5000u) ==
+           CABIN_HEAT_BUS_BLOCKED);
+  }
+  // Degraded self-heal on TX-only EWARN/TXWAR/TXEP (mask 0x15, including 0x55 from live car)
+  const uint8_t degradedBits[] = {0x01u, 0x04u, 0x10u, 0x14u, 0x15u, 0x55u};
+  for (uint8_t bit : degradedBits) {
+    assert(cabinHeatEvaluateBusHealthPure(true, 0x03u, 1000u, bit, false, 5000u) ==
+           CABIN_HEAT_BUS_DEGRADED);
     assert(!cabinHeatBusTxHealthyPure(true, 0x03u, 1000u, bit, false, 5000u));
   }
-  // RX overflow bits (0x40 / 0x80) alone do not block once bus error counters are clean
-  assert(cabinHeatBusTxHealthyPure(true, 0x03u, 1000u, 0xC0u, false, 5000u));
+  // RX overflow bits (0x40 / 0x80) alone stay HEALTHY
+  assert(cabinHeatEvaluateBusHealthPure(true, 0x03u, 1000u, 0xC0u, false, 5000u) ==
+         CABIN_HEAT_BUS_HEALTHY);
   assert(!cabinHeatBusTxHealthyPure(true, 0x03u, 1000u, 0x00u, true, 5000u));
 
   assert(!cabinHeatHwTxCooldownActivePure(false, 5000u, 5100u));
@@ -214,6 +224,27 @@ int main() {
   assert(!cabinHeatHwTxCooldownActivePure(true, 5000u, 6500u));
   assert(cabinHeatHwTxCooldownActivePure(true, 0xFFFFFC00u, 0x000001DBu));
   assert(!cabinHeatHwTxCooldownActivePure(true, 0xFFFFFC00u, 0x000001DCu));
+
+  assert(cabinHeatDegradedProbeReadyPure(false, 5000u, 5000u));
+  assert(!cabinHeatDegradedProbeReadyPure(true, 5000u, 5999u));
+  assert(cabinHeatDegradedProbeReadyPure(true, 5000u, 6000u));
+  assert(!cabinHeatDegradedProbeReadyPure(true, 0xFFFFFD00u, 0x000000E7u));
+  assert(cabinHeatDegradedProbeReadyPure(true, 0xFFFFFD00u, 0x000000E8u));
+
+  // 12. Phase-anchored +200/+400/+600/+800 ms (<850 ms) refresh schedule
+  uint8_t step = 0u;
+  assert(!cabinHeatAnchoredRefreshDuePure(true, 1000u, step, 1000u));
+  assert(!cabinHeatAnchoredRefreshDuePure(true, 1000u, step, 1199u));
+  assert(cabinHeatAnchoredRefreshDuePure(true, 1000u, step, 1200u) && step == 1u);
+  assert(!cabinHeatAnchoredRefreshDuePure(true, 1000u, step, 1399u));
+  assert(cabinHeatAnchoredRefreshDuePure(true, 1000u, step, 1400u) && step == 2u);
+  assert(cabinHeatAnchoredRefreshDuePure(true, 1000u, step, 1600u) && step == 3u);
+  assert(cabinHeatAnchoredRefreshDuePure(true, 1000u, step, 1800u) && step == 4u);
+  assert(!cabinHeatAnchoredRefreshDuePure(true, 1000u, step, 1849u));
+  step = 0u;
+  assert(!cabinHeatAnchoredRefreshDuePure(true, 1000u, step, 1850u)); // guard band >= 850 ms
+  assert(!cabinHeatAnchoredRefreshDuePure(true, 1000u, step, 2000u));
+  assert(!cabinHeatAnchoredRefreshDuePure(false, 1000u, step, 1200u));
 
   printf("PASS steering_wheel_heat_pure (0x294)\n");
   return 0;

@@ -30,9 +30,20 @@ static constexpr uint8_t  STEERING_WHEEL_HEAT_DLC = 8u;
 static constexpr uint32_t STEERING_WHEEL_HEAT_STOCK_TIMEOUT_MS = 3000u;
 static constexpr uint32_t CABIN_HEAT_GTW_TIMEOUT_MS = 5000u;
 static constexpr uint32_t CABIN_HEAT_KEEPALIVE_PERIOD_MS = 200u;
+static constexpr uint32_t CABIN_HEAT_ANCHORED_WINDOW_MS = 850u;
+static constexpr uint8_t  CABIN_HEAT_ANCHORED_MAX_STEPS = 4u;
 static constexpr uint32_t CABIN_HEAT_STARTUP_SETTLE_MS = 3000u;
 static constexpr uint32_t CABIN_HEAT_TX_FAIL_BACKOFF_MS = 1500u;
+static constexpr uint32_t CABIN_HEAT_DEGRADED_PROBE_MS = 1000u;
 static constexpr uint8_t  CABIN_HEAT_MCP_ERR_BACKOFF_MASK = 0x3Fu; // EWARN|RXWAR|TXWAR|RXEP|TXEP|TXBO
+static constexpr uint8_t  CABIN_HEAT_MCP_ERR_HARD_BLOCK_MASK = 0x2Au; // RXWAR|RXEP|TXBO
+static constexpr uint8_t  CABIN_HEAT_MCP_ERR_TX_DEGRADED_MASK = 0x15u; // EWARN|TXWAR|TXEP
+
+enum CabinHeatBusHealthPure : uint8_t {
+  CABIN_HEAT_BUS_BLOCKED  = 0, // Settling (<3s), controller down, TXBO, or RX error warning/passive
+  CABIN_HEAT_BUS_DEGRADED = 1, // TXWAR/TXEP only (TEC >= 96, RX clean): pause 200ms refresh, allow >=1s RX-follow self-heal
+  CABIN_HEAT_BUS_HEALTHY  = 2  // Clean bus: full RX-follow + phase-anchored +200/+400/+600/+800ms refresh
+};
 
 static constexpr uint8_t STEERING_WHEEL_HEAT_BYTE1_MASK = 0x0Eu;
 static constexpr uint8_t STEERING_WHEEL_HEAT_BYTE1_PRESERVE_MASK = 0xF1u;
@@ -274,6 +285,32 @@ static inline bool vcRightDecode243SteerHeatPure(
   return true;
 }
 
+// Phase-anchored periodic refresh: fires at rxMs + 200, +400, +600, +800 ms
+// (up to CABIN_HEAT_ANCHORED_WINDOW_MS = 850 ms, max 4 steps per stock cycle).
+// - On 500 ms cars: fires +200, +400 ms, then the 500 ms stock frame resets rxMs.
+// - On 1000 ms cars (e.g. Model 3 Legacy): fires +200, +400, +600, +800 ms,
+//   closing the second-half dead gap while leaving a >=150 ms collision-free
+//   guard band before the 1000 ms stock frame arrives.
+// - Never fires at age < 200 ms (no same-ms double TX) or after invalidation.
+static inline bool cabinHeatAnchoredRefreshDuePure(
+    bool valid, uint32_t rxMs, uint8_t &lastStepInOut, uint32_t nowMs) {
+  if (!valid) return false;
+  const uint32_t age = (uint32_t)(nowMs - rxMs);
+  if (age < CABIN_HEAT_KEEPALIVE_PERIOD_MS || age >= CABIN_HEAT_ANCHORED_WINDOW_MS) {
+    return false;
+  }
+  uint32_t step = age / CABIN_HEAT_KEEPALIVE_PERIOD_MS;
+  if (step > CABIN_HEAT_ANCHORED_MAX_STEPS) step = CABIN_HEAT_ANCHORED_MAX_STEPS;
+  if ((uint8_t)step <= lastStepInOut) return false;
+  lastStepInOut = (uint8_t)step;
+  return true;
+}
+
+static inline uint8_t cabinHeatAnchoredStepForAgePure(uint32_t rxMs, uint32_t nowMs) {
+  const uint32_t step = (uint32_t)(nowMs - rxMs) / CABIN_HEAT_KEEPALIVE_PERIOD_MS;
+  return (uint8_t)(step > CABIN_HEAT_ANCHORED_MAX_STEPS ? CABIN_HEAT_ANCHORED_MAX_STEPS : step);
+}
+
 // Hardware TX-failure backoff cooldown (> 1 Hz status poll) so transient bus
 // disturbance pauses heater TX instead of hammering MCP2515/TWAI into Bus-Off,
 // while automatically allowing a clean retry once the cooldown expires.
@@ -283,24 +320,43 @@ static inline bool cabinHeatHwTxCooldownActivePure(
   return (uint32_t)(nowMs - lastHwTxFailMs) < CABIN_HEAT_TX_FAIL_BACKOFF_MS;
 }
 
-// Dual-bus startup/wake settle & physical error gate for cabin heat TX:
-// - Requires both CAN buses fresh (freshMask == 0x03) and continuously active
-//   for >= CABIN_HEAT_STARTUP_SETTLE_MS (3 s) so HV contactor closure and ECU
-//   wake handshakes finish before any heater frame is sent.
-// - Immediately pauses TX if the active controller reports any physical error
-//   warning / error-passive / bus-off flags (MCP2515 EFLG & 0x3F != 0 or TWAI
-//   error-passive).
+static inline bool cabinHeatDegradedProbeReadyPure(
+    bool hasProbe, uint32_t lastProbeMs, uint32_t nowMs) {
+  if (!hasProbe) return true;
+  return (uint32_t)(nowMs - lastProbeMs) >= CABIN_HEAT_DEGRADED_PROBE_MS;
+}
+
+// 3-tier bus health evaluator:
+// - BLOCKED (0): <3 s dual-bus settle, controller down/Bus-Off, or RXWAR/RXEP/TXBO.
+// - DEGRADED (1): RX clean, not Bus-Off, but TXWAR/TXEP set (96 <= TEC < 256).
+//   Because CAN 2.0B TEC only decrements on successful TX, allow >=1000 ms
+//   RX-follow probes so clean frames self-heal TEC below 96 without deadlocking.
+// - HEALTHY (2): full RX-follow + phase-anchored 200 ms refreshes.
+static inline CabinHeatBusHealthPure cabinHeatEvaluateBusHealthPure(
+    bool controllerReady, uint8_t freshMask, uint32_t bothActiveSinceMs,
+    uint8_t controllerErrorFlags, bool controllerBusOff, uint32_t nowMs) {
+  if (!controllerReady || controllerBusOff) return CABIN_HEAT_BUS_BLOCKED;
+  if ((freshMask & 0x03u) != 0x03u || bothActiveSinceMs == 0u) {
+    return CABIN_HEAT_BUS_BLOCKED;
+  }
+  if ((uint32_t)(nowMs - bothActiveSinceMs) < CABIN_HEAT_STARTUP_SETTLE_MS) {
+    return CABIN_HEAT_BUS_BLOCKED;
+  }
+  if ((controllerErrorFlags & CABIN_HEAT_MCP_ERR_HARD_BLOCK_MASK) != 0u) {
+    return CABIN_HEAT_BUS_BLOCKED;
+  }
+  if ((controllerErrorFlags & CABIN_HEAT_MCP_ERR_TX_DEGRADED_MASK) != 0u) {
+    return CABIN_HEAT_BUS_DEGRADED;
+  }
+  return CABIN_HEAT_BUS_HEALTHY;
+}
+
 static inline bool cabinHeatBusTxHealthyPure(
     bool controllerReady, uint8_t freshMask, uint32_t bothActiveSinceMs,
     uint8_t controllerErrorFlags, bool controllerBusOffOrErrPassive,
     uint32_t nowMs) {
-  if (!controllerReady || controllerBusOffOrErrPassive) return false;
-  if ((freshMask & 0x03u) != 0x03u || bothActiveSinceMs == 0u) return false;
-  if ((uint32_t)(nowMs - bothActiveSinceMs) < CABIN_HEAT_STARTUP_SETTLE_MS) {
-    return false;
-  }
-  if ((controllerErrorFlags & CABIN_HEAT_MCP_ERR_BACKOFF_MASK) != 0u) {
-    return false;
-  }
-  return true;
+  return cabinHeatEvaluateBusHealthPure(
+             controllerReady, freshMask, bothActiveSinceMs,
+             controllerErrorFlags, controllerBusOffOrErrPassive, nowMs) ==
+         CABIN_HEAT_BUS_HEALTHY;
 }

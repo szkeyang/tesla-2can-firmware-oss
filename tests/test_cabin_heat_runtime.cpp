@@ -56,12 +56,12 @@ namespace MCP2515 { enum ERROR { ERROR_OK, ERROR_FAIL }; }
 using esp_err_t = int;
 constexpr int ESP_OK = 0, ESP_FAIL = -1, CAN_TX_FRESH_VH = 1;
 
-static bool mockBusHealthy = true;
+static CabinHeatBusHealthPure mockBusHealth = CABIN_HEAT_BUS_HEALTHY;
 static bool mockMcpBarrierAllows = true;
 static bool mockHwSendOk = true;
 #define CABIN_HEAT_CUSTOM_BUS_HEALTH_GATE 1
-static inline bool cabinHeatBusTxHealthy(bool /*busB*/, uint32_t /*now*/) {
-  return mockBusHealthy;
+static inline CabinHeatBusHealthPure cabinHeatEvaluateBusHealth(bool /*busB*/, uint32_t /*now*/) {
+  return mockBusHealth;
 }
 
 static unsigned ctrl2Tx, levelTx, configTx, rearTx;
@@ -141,7 +141,7 @@ static void service(uint32_t ms) {
 
 static void resetHeaters(uint8_t initialSteerMode = SWHEAT_MODE_AUTO) {
   heatSupported = true;
-  mockBusHealthy = true;
+  mockBusHealth = CABIN_HEAT_BUS_HEALTHY;
   mockMcpBarrierAllows = true;
   mockHwSendOk = true;
   mcpTxOk = mcpTxFail = mcpTxFailConsecutive = 0;
@@ -256,6 +256,7 @@ static bool exerciseRequest(uint8_t byte, uint8_t mask) {
 
   // The stock request stays asserted across multiple 200 ms service ticks.
   // An old zero inserted here would give the next high a second rising edge.
+  // 0x7FF mux2 is strictly RX-follow only (configTx stays 1).
   ctrl2.data[byte] |= mask;
   nowMs = 1100;
   receive(ctrl2);
@@ -265,7 +266,7 @@ static bool exerciseRequest(uint8_t byte, uint8_t mask) {
   nowMs = 1600;
   receive(ctrl2);
   service(1600);
-  assert(levelTx == 4 && configTx == 4);
+  assert(levelTx == 4 && configTx == 1);
   const unsigned stray = ctrl2Tx - 1;
   if (stray) {
     fprintf(stderr, "CAN %c d[%u] mask 0x%02X: %u stale 0x3B3 transmissions during request\n",
@@ -279,10 +280,12 @@ static bool exerciseRequest(uint8_t byte, uint8_t mask) {
   receive(ctrl2);
   assert(ctrl2Tx == 2);
   service(1800);
-  assert(ctrl2Tx == 3); // first shared tick after the new idle frame
+  assert(ctrl2Tx == 2); // +100 ms < 200 ms -> not yet due
+  service(1900);
+  assert(ctrl2Tx == 3); // +200 ms anchored step 1 fires!
   assert(steeringWheelHeatSetMode(SWHEAT_MODE_HIGH));
-  service(2000);
-  assert(ctrl2Tx == 3);
+  service(2100);
+  assert(ctrl2Tx == 3); // manual HIGH never runs periodic 0x3B3 refresh
   receive(ctrl2);
   assert(ctrl2Tx == 4);
   return true;
@@ -306,15 +309,19 @@ static void exerciseAutoTiming() {
     assert(ctrl2Tx == (automatic ? 2u : 1u));
     service(1400);
     assert(ctrl2Tx == (automatic ? 3u : 1u));
-    assert(swHeatState.auto3b3TxOk == (automatic ? 2u : 0u));
+    service(1600);
+    assert(ctrl2Tx == (automatic ? 4u : 1u));
+    service(1800);
+    assert(ctrl2Tx == (automatic ? 5u : 1u));
+    assert(swHeatState.auto3b3TxOk == (automatic ? 4u : 0u));
     for (int i = 0; i < 8; ++i)
       assert(lastCtrl2[i] == (i == 4 ? 0x82 : idle.data[i]));
-    service(1600);
+    service(1850);
     service(2000);
-    assert(ctrl2Tx == (automatic ? 3u : 1u));
+    assert(ctrl2Tx == (automatic ? 5u : 1u));
   }
 
-  // A new frame at a timer boundary replaces the old one without a double TX.
+  // A new frame at a refresh boundary replaces the old one without a double TX.
   resetHeaters();
   service(1000);
   receive(idle);
@@ -352,10 +359,12 @@ static void exerciseAutoTiming() {
   resetHeaters();
   service(0xFFFFFF80u);
   receive(idle);
-  service(0x48u);
-  service(0x110u);
-  service(0x1D8u);
-  assert(ctrl2Tx == 3);
+  service(0x48u);   // +200 ms across uint32_t rollover -> step 1
+  service(0x110u);  // +400 ms -> step 2
+  service(0x1D8u);  // +600 ms -> step 3
+  service(0x2A0u);  // +800 ms -> step 4
+  service(0x368u);  // +1000 ms (>=850 ms) -> guard band, no TX
+  assert(ctrl2Tx == 5);
 
   // A glovebox request arriving on a refresh boundary cancels that refresh.
   resetHeaters();
@@ -385,12 +394,21 @@ static void exerciseSharedTick() {
     nowMs = 1000 + offset;
     receive(idle);
     unsigned expected = 1;
-    for (unsigned ms = nowMs; ms <= 1800; ++ms) {
+    for (unsigned ms = nowMs; ms <= 1850; ++ms) {
+      const unsigned lvlBefore = levelTx;
+      const unsigned c2Before = ctrl2Tx;
       service(ms);
-      if (ms > 1000 && ms % 200 == 0 && ms - (1000 + offset) < 500) {
+      const unsigned age3b3 = ms - (1000 + offset);
+      if (age3b3 >= 200 && age3b3 < 850 && age3b3 % 200 == 0) {
         ++expected;
-        assert(lastIds[0] == 0x7FF && lastIds[1] == 0x294 && lastIds[2] == 0x3B3);
+        if (offset == 0) {
+          assert(lastIds[1] == 0x294 && lastIds[2] == 0x3B3);
+        } else {
+          // Staggered stock arrivals stagger periodic refreshes across distinct milliseconds!
+          assert(levelTx == lvlBefore && ctrl2Tx == c2Before + 1);
+        }
       }
+      assert(configTx == 1); // 0x7FF never fires on periodic timer
       assert(ctrl2Tx == expected && swHeatState.auto3b3TxOk == expected - 1);
     }
   }
@@ -404,21 +422,23 @@ static void exerciseSharedTick() {
   service(1200);
   assert(ctrl2Tx == 1);
 
-  // Earlier submissions can delay this tick until the cache expires.
+  // Earlier submissions can delay this tick until the 850 ms cache expires.
   resetHeaters();
-  service(1000);
-  receive({0x294, 8, {0x14, 0xC1, 0x40, 0, 0x40}});
-  nowMs = 1101;
-  receive(idle);
+  nowMs = 951;
+  receive(idle); // 0x3B3 at 951 -> refreshes at 1151, 1351, 1551; expires at 1801 (951+850)
+  nowMs = 1000;
+  receive({0x294, 8, {0x14, 0xC1, 0x40, 0, 0x40}}); // 0x294 at 1000 -> refreshes at 1200, 1400, 1600, 1800
   service(1200);
   service(1400);
-  levelDelay = 1;
   service(1600);
-  assert(nowMs == 1601 && ctrl2Tx == 3);
+  levelDelay = 1; // 0x294 TX at 1800 advances clock to 1801 -> 0x3B3 hits age 850 and expires!
+  service(1800);
+  assert(nowMs == 1801 && ctrl2Tx == 4);
 }
 
 static void exerciseAutoStream() {
   const can_frame idle = {0x3B3, 8, {0x80, 0x80, 0x05, 0x30, 0x80, 0, 0xA8, 0x81}};
+  // A) 500 ms stock cycle (0x294 & 0x3B3 @ 500 ms, 0x7FF mux2 @ 2000 ms)
   for (bool missed : {false, true}) {
     resetHeaters();
     service(1000);
@@ -435,11 +455,38 @@ static void exerciseAutoStream() {
       if (previous && t - previous > longest) longest = t - previous;
       previous = t;
     }
-    assert(configTx == 110 && levelTx == 140 && lastLevel == 0xC3);
-    assert(ctrl2Tx == (missed ? 136u : 140u));
-    // A missing frame must leave a gap rather than extend the 500 ms window.
-    assert(longest == (missed ? 648u : 200u));
+    // 0x7FF is RX-follow only (10 frames in 20 s, 0 blind timer frames).
+    // 0x294 & 0x3B3 do 1 RX-follow + 2 anchored refreshes (+200/+400) per 500 ms = 120 frames (0 double-TX).
+    // When 1 500 ms 0x3B3 frame is missed, anchored +600/+800 bridges the gap (max gap 200 ms -> 200 ms!).
+    assert(configTx == 10 && levelTx == 120 && lastLevel == 0xC3);
+    assert(ctrl2Tx == (missed ? 119u : 120u));
+    assert(longest == 200u);
   }
+
+  // B) 1000 ms stock cycle (Model 3 Legacy real-car measured cadence: 1.0 Hz on 0x294/0x3B3/0x7FF mux2)
+  resetHeaters();
+  service(1000);
+  unsigned prev294 = 0, maxGap294 = 0, prev3b3 = 0, maxGap3b3 = 0;
+  for (unsigned t = 1; t <= 22000; ++t) {
+    nowMs = t + 1000;
+    const unsigned b294 = levelTx, b3b3 = ctrl2Tx;
+    if (t % 1000 == 37) receive({0x7FF, 8, {0x02, 0x53, 0x16, 0x2C, 0x8C, 0x4D, 0xA0, 0x90}});
+    if (t % 1000 == 183) receive({0x294, 8, {0x14, 0xC1, 0x40, 0, 0x40}});
+    if (t % 1000 == 419) receive(idle);
+    service(nowMs);
+    if (t == 2000) ctrl2Tx = configTx = levelTx = 0;
+    if (t <= 2000) continue;
+    if (levelTx != b294) {
+      if (prev294 && t - prev294 > maxGap294) maxGap294 = t - prev294;
+      prev294 = t;
+    }
+    if (ctrl2Tx != b3b3) {
+      if (prev3b3 && t - prev3b3 > maxGap3b3) maxGap3b3 = t - prev3b3;
+      prev3b3 = t;
+    }
+  }
+  assert(configTx == 20 && levelTx == 100 && ctrl2Tx == 100);
+  assert(maxGap294 == 200u && maxGap3b3 == 200u);
   can_frame open = idle;
   open.data[0] |= 1;
   for (unsigned offset = 1; offset <= 500; ++offset) {
@@ -510,7 +557,9 @@ static bool exerciseCachedId(bool rear, uint8_t byte, uint8_t mask) {
   receive(idle);
   assert(count == 2);
   service(1800);
-  assert(count == 3);
+  assert(count == 2); // +100 ms < 200 ms -> anchored refresh not yet due
+  service(1900);
+  assert(count == 3); // +200 ms anchored refresh fires!
   return true;
 }
 
@@ -546,12 +595,12 @@ static void exerciseFieldForensicsRegressions() {
     mockMcpBarrierAllows = true;
   }
 
-  // 2) Startup 3 s settle / EFLG physical error gate: while bus is settling or
-  //    reporting EFLG warnings, passive observation works but ZERO frames are
+  // 2) Startup 3 s settle / RXEP physical error gate: while bus is settling or
+  //    reporting RXEP/TXBO, passive observation works but ZERO frames are
   //    transmitted, and any pending 0x3B3 auto-refresh is cancelled.
   resetHeaters(SWHEAT_MODE_AUTO);
   assert(rearSeatHeatSetZoneMode(RSEAT_ZONE_RIGHT, RSEAT_MODE_L1));
-  mockBusHealthy = false;
+  mockBusHealth = CABIN_HEAT_BUS_BLOCKED;
   nowMs = 288;
   receive(gtw);
   receive(lvl);
@@ -572,25 +621,28 @@ static void exerciseFieldForensicsRegressions() {
   receive(rsh);
   assert(configTx == 0 && levelTx == 0 && ctrl2Tx == 0 && rearTx == 0);
 
-  // Once 3 s dual-bus settle completes, keepalive & RX follow resume cleanly.
-  mockBusHealthy = true;
-  service(3300);
-  assert(configTx == 1 && levelTx == 1 && rearTx == 1);
+  // Once 3 s dual-bus settle completes, anchored refresh & RX follow resume cleanly.
+  mockBusHealth = CABIN_HEAT_BUS_HEALTHY;
+  service(3000); // +200 ms after 2800 -> 0x294 & 0x273 anchored step 1! (0x7FF waits for next live 0x7FF RX)
+  assert(configTx == 0 && levelTx == 1 && rearTx == 1);
+  nowMs = 3020;
+  receive(gtw);
+  assert(configTx == 1);
   nowMs = 3350;
   receive(c2);
   assert(ctrl2Tx == 1 && swHeatState.autoRefresh.valid);
-  // Sudden EFLG error between ticks immediately cancels pending 0x3B3 refresh.
-  mockBusHealthy = false;
+  // Sudden hard bus error between ticks immediately cancels pending 0x3B3 refresh.
+  mockBusHealth = CABIN_HEAT_BUS_BLOCKED;
   service(3550);
   assert(ctrl2Tx == 1 && !swHeatState.autoRefresh.valid);
-  mockBusHealthy = true;
+  mockBusHealth = CABIN_HEAT_BUS_HEALTHY;
   service(3750);
   assert(ctrl2Tx == 1); // stays cancelled until a fresh clean 0x3B3 arrives
 
-  // 3) Hardware TX error 1.5 s backoff: a real hardware failure on 0x7FF at
-  //    t=5000 immediately aborts 0x294/0x3B3/0x273 on the same tick and backs
-  //    off through t=6400 so mcpTxFailConsecutive stays at 1 (never pounding >5
-  //    into Bus-Off), then cleanly recovers at t=6600 (>= 5000 + 1500 ms).
+  // 3) Hardware TX error 1.5 s backoff: a real hardware failure on 0x294 at
+  //    t=5100 (+200 ms step 1) immediately aborts 0x3B3/0x273 on the same tick
+  //    and backs off through t=6500 so mcpTxFailConsecutive stays at 1 (never
+  //    pounding >5 into Bus-Off), then cleanly recovers at t=6600 (>= 5100 + 1500 ms).
   resetHeaters(SWHEAT_MODE_AUTO);
   assert(rearSeatHeatSetZoneMode(RSEAT_ZONE_LEFT, RSEAT_MODE_L3));
   nowMs = 4900;
@@ -600,26 +652,59 @@ static void exerciseFieldForensicsRegressions() {
   receive(rsh);
   const unsigned baseCfg = configTx, baseLvl = levelTx, baseC2 = ctrl2Tx, baseRear = rearTx;
   mockHwSendOk = false;
-  service(5000);
+  service(5100);
   if (!busB) {
     assert(mcpTxFail == 1 && mcpTxFailConsecutive == 1);
   }
-  assert(swHeatState.cfg7ffTxFail == 1 && swHeatState.txFail == 0 && swHeatState.cfg3b3TxFail == 0);
+  assert(swHeatState.txFail == 1 && swHeatState.cfg7ffTxFail == 0 && swHeatState.cfg3b3TxFail == 0);
   assert(rearSeatHeatState.txFail == 0);
-  for (uint32_t t = 5200; t <= 6400; t += 200) {
+  for (uint32_t t = 5300; t <= 6500; t += 200) {
     service(t);
   }
   if (!busB) {
     assert(mcpTxFail == 1 && mcpTxFailConsecutive == 1);
   }
-  // Bus recovers after 1500 ms cooldown -> resumes cleanly & clears consecutive count.
+  // Bus recovers after 1500 ms cooldown -> fresh stock RX at 6600 resumes cleanly & clears consecutive count.
   mockHwSendOk = true;
-  service(6600);
+  nowMs = 6600;
+  receive(gtw);
+  receive(lvl);
+  receive(rsh);
   assert(configTx == baseCfg + 1 && levelTx == baseLvl + 1 && rearTx == baseRear + 1);
   assert(ctrl2Tx == baseC2); // 0x3B3 refresh remained safely cancelled until next live 0x3B3
   if (!busB) {
     assert(mcpTxFailConsecutive == 0);
   }
+
+  // 4) EFLG=0x55 (TXWAR/TXEP -> CABIN_HEAT_BUS_DEGRADED) self-healing probes:
+  //    Suppresses all 200 ms periodic refreshes, allows at most 1 RX-follow
+  //    probe per 1000 ms to walk TEC back below 96 without ever deadlocking!
+  resetHeaters(SWHEAT_MODE_AUTO);
+  mockBusHealth = CABIN_HEAT_BUS_DEGRADED;
+  nowMs = 8000;
+  receive(lvl); // 1st probe allowed at 8000!
+  receive(gtw); // throttled (<1000 ms since 8000)
+  receive(c2);  // throttled (<1000 ms since 8000)
+  assert(levelTx == 1 && configTx == 0 && ctrl2Tx == 0);
+  assert(!swHeatState.autoRefresh.valid);
+  const String degJson = steeringWheelHeatStatusJson();
+  assert(degJson.find("\"state\":\"DEGRADED_SELF_HEAL\"") != std::string::npos);
+  for (uint32_t t = 8200; t <= 8800; t += 200) {
+    service(t); // periodic refreshes 100% suppressed while DEGRADED
+  }
+  nowMs = 8999;
+  receive(gtw); // 999 ms < 1000 ms -> still throttled
+  assert(levelTx == 1 && configTx == 0 && ctrl2Tx == 0);
+  nowMs = 9000;
+  receive(gtw); // >= 1000 ms -> 2nd gentle self-heal probe allowed!
+  assert(configTx == 1 && levelTx == 1);
+  // Once clean probes walk TEC below 96, HEALTHY resumes full operation seamlessly.
+  mockBusHealth = CABIN_HEAT_BUS_HEALTHY;
+  nowMs = 9200;
+  receive(lvl);
+  receive(c2);
+  service(9400);
+  assert(levelTx == 3 && ctrl2Tx == 2);
 }
 
 int main() {
