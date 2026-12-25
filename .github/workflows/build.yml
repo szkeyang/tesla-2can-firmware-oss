@@ -34,7 +34,7 @@ jobs:
           python3 tests/test_can_usb_mode_host.py
           python3 tests/test_can_usb_task_host.py
 
-  build:
+  build-firmware:
     runs-on: ubuntu-latest
     strategy:
       fail-fast: false
@@ -119,3 +119,10 @@ jobs:
           name: firmware-${{ matrix.board }}-${{ env.BUILD_TAG }}
           path: artifacts/*
           retention-days: 14
+
+  build:
+    needs: [build-firmware]
+    runs-on: ubuntu-latest
+    steps:
+      - name: All board targets compiled
+        run: echo "All board matrix targets succeeded"

@@ -297,7 +297,7 @@ void setup() {
 
   // ══ Init CAN A (MCP2515) ══
   T2CAN_SERIAL_PRINTLN("[CAN A] Initializing MCP2515...");
-#if defined(MCP2515_RST) && (MCP2515_RST >= 0)
+#if !defined(BOARD_WAVESHARE_S3_CAN_2CH)
   pinMode(MCP2515_RST, OUTPUT);
   digitalWrite(MCP2515_RST, HIGH);
   delay(1);
